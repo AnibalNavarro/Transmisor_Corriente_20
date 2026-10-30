@@ -1,0 +1,1241 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{fontspec}
+\setmainfont{Latin Modern Roman}
+\setsansfont{Latin Modern Sans}
+\usepackage{polyglossia}
+\setdefaultlanguage{spanish}
+\usepackage[margin=2.3cm,top=2.5cm,bottom=2.4cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usepackage[american,siunitx]{circuitikz}
+\usepackage{fancyhdr}
+\usepackage[hidelinks]{hyperref}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,fit,backgrounds}
+
+\sisetup{output-decimal-marker={,}, per-mode=symbol, range-phrase={ a }, range-units=single}
+\captionsetup{font=small,labelfont=bf,width=0.92\textwidth}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+\definecolor{azul}{HTML}{1F6FB2}
+\definecolor{verde}{HTML}{2E7D4F}
+\definecolor{gristab}{HTML}{F2F3F2}
+\definecolor{azulsuave}{HTML}{EAF2F9}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Anteproyecto — TC-20}
+\rhead{\small Electrónica Industrial (501R)}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\degC}{\si{\degreeCelsius}}
+
+\begin{document}
+\renewcommand{\tablename}{Tabla}
+\renewcommand{\figurename}{Figura}
+\hyphenpenalty=2000
+\tolerance=2500
+
+%=================== CARÁTULA ===================
+\thispagestyle{empty}
+\begin{center}
+{\large\bfseries\itshape ELECTRÓNICA INDUSTRIAL (501R)}\\[0.3em]
+{\bfseries Facultad de Ingeniería del Ejército — UNDEF}\\[1.6em]
+\rule{\textwidth}{1.2pt}\\[1.0em]
+{\Huge\bfseries TC-20}\\[0.6em]
+{\LARGE Transmisor de corriente alterna}\\[0.4em]
+{\large con salida Modbus RTU sobre RS-485}\\[1.0em]
+{\large\itshape Anteproyecto de trabajo final}\\[1.0em]
+\rule{\textwidth}{1.2pt}
+\end{center}
+
+\vspace{1.2em}
+
+\begin{center}
+\begin{tabularx}{0.9\textwidth}{>{\bfseries}l X}
+\toprule
+Docente     & Ing. Cristian Bruña \\
+\midrule
+Integrantes & CT NAVARRO, Aníbal \\
+            & CT TEJADA, Nicolás \\
+            & Sr PUJOL, Santiago \\
+\midrule
+Fecha de presentación & \rule{4cm}{0.4pt} \\
+Fecha de entrega final & Diciembre de 2026 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\vfill
+{\small\itshape Este anteproyecto se somete a consideración de la cátedra para su aprobación.
+El plan de trabajo se expresa en semanas contadas desde la aprobación, no en fechas de calendario.}
+
+\newpage
+
+%=================== 1. EL PRODUCTO ===================
+\section*{El producto en una página}
+\addcontentsline{toc}{section}{El producto en una página}
+
+\colorbox{azulsuave}{%
+\begin{minipage}{0.97\textwidth}
+\vspace{0.5em}
+\hspace{0.5em}\begin{minipage}{0.95\textwidth}
+\textbf{\large ¿Qué vamos a construir?}
+
+Un \textbf{transmisor de corriente de campo}: un equipo autónomo que se engancha con una pinza
+alrededor del cable de alimentación de una máquina, mide cuánta corriente consume, y publica
+ese valor en una red industrial para que un PLC o un sistema SCADA lo lea.
+
+Es el mismo tipo de instrumento que hay instalado en cualquier tablero industrial. Nosotros
+lo diseñamos y lo construimos entero: el sensor, la electrónica, el firmware y la caja.
+\vspace{0.6em}
+\end{minipage}
+\end{minipage}}
+
+\vspace{1.0em}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  bloque/.style={draw,rounded corners=3pt,minimum width=2.2cm,minimum height=1.25cm,
+                 align=center,font=\small,fill=white,thick},
+  flecha/.style={-{Latex[length=2.8mm]},thick},
+  etiq/.style={font=\tiny,align=center,text=black!65}]
+
+\node[bloque,fill=azul!12] (carga) at (0,0)   {Máquina\\\scriptsize (motor, tablero)};
+\node[bloque,fill=verde!12] (tc)   at (4.75,0){\textbf{TC-20}\\\scriptsize transmisor};
+\node[bloque]              (plc)   at (9.5,0) {PLC / SCADA};
+\node[bloque]              (op)    at (14.2,0){Operador};
+
+\draw[flecha] (carga) -- node[etiq,above=1pt]{pinza\\no invasiva} (tc);
+\draw[flecha] (tc)    -- node[etiq,above=1pt]{Modbus RTU\\RS-485} (plc);
+\draw[flecha] (plc)   -- node[etiq,above=1pt]{supervisión} (op);
+\node[etiq,below=4pt of tc,text width=3.3cm]{lectura local\\en display OLED};
+\end{tikzpicture}
+\caption{El TC-20 en su contexto de aplicación.}
+\end{figure}
+
+\vspace{0.3em}
+
+\begin{center}
+\begin{tabularx}{0.95\textwidth}{>{\bfseries}p{4.3cm} X}
+\toprule
+Qué mide        & Corriente alterna eficaz verdadera, de \SIrange{0}{20}{\ampere} a \SI{50}{\hertz} \\
+Cómo la mide    & Pinza de núcleo partido, sin contacto eléctrico con la red \\
+Qué entrega     & Valor eficaz, 5 veces por segundo, por Modbus RTU sobre RS-485 \\
+Qué más hace    & Alarma por sobrecorriente, calibración automática, lectura local \\
+Qué tiene adentro & Un STM32F411, su conversor A/D de 12 bits y una máquina de estados \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\vspace{0.6em}
+
+\textbf{Lo que el trabajo demuestra.} No es solamente un medidor. El objeto del trabajo es
+mostrar el diseño completo de una cadena de medición industrial: por qué se eligió cada
+componente, con qué frecuencia hay que muestrear y por qué, cuántos bits hacen falta,
+cuánto tarda el microcontrolador en cada tarea y cómo se garantiza que ninguna tarea bloquee
+a las demás. Todo eso está justificado con números en las secciones que siguen.
+
+\newpage
+\tableofcontents
+\newpage
+
+%=================== 2. FUNDAMENTACIÓN ===================
+\section{Fundamentación}
+
+En una planta industrial, la corriente que consume cada máquina es la variable que más
+información entrega por unidad de costo de instrumentación. A partir de ella se detecta una
+sobrecarga antes de que actúe la protección, se estima el estado de carga de un motor, se
+reparte el consumo energético por línea de producción y se infieren fallas incipientes:
+un rodamiento que empieza a trabarse se manifiesta como un aumento lento y sostenido de la
+corriente mucho antes de producir una parada.
+
+Medirla, sin embargo, no es trivial. La señal es alterna y bipolar, mientras que los
+conversores de los microcontroladores son unipolares; contiene armónicas que un muestreo
+mal elegido pliega sobre la banda útil y falsea la lectura; y el valor que interesa no es
+instantáneo sino eficaz, lo que obliga a procesar sobre una ventana de tiempo. Esas tres
+dificultades son, justamente, las que hacen del problema un buen caso de estudio para los
+contenidos de la asignatura.
+
+El equipo propuesto resuelve el problema con un transformador de corriente de núcleo
+partido, que permite instalar el instrumento \textbf{sin interrumpir el servicio ni tocar
+conductores energizados}: la pinza se cierra alrededor del cable y no hay contacto eléctrico
+con la red. Esta decisión, tomada por razones de seguridad, se detalla en la
+sección~\ref{sec:seguridad}.
+
+%=================== 3. OBJETIVOS ===================
+\section{Objetivos}
+
+\subsection{Objetivo general}
+
+Diseñar, construir y validar un transmisor de corriente alterna de campo que sense, adquiera,
+procese y transmita el valor eficaz de la corriente de una carga monofásica, implementado
+sobre una arquitectura de software orientada a eventos con máquina de estados finitos y sin
+tareas bloqueantes.
+
+\subsection{Objetivos específicos}
+
+\begin{enumerate}[leftmargin=1.6em,itemsep=0.25em]
+\item Medir corriente eficaz verdadera entre \SI{1}{\ampere} y \SI{20}{\ampere} con un error
+menor al \SI{2}{\percent} de la lectura, verificado contra un instrumento patrón.
+\item Aprovechar al menos el \SI{85}{\percent} del fondo de escala del conversor A/D interno
+del microcontrolador, conservando margen contra la saturación.
+\item Justificar numéricamente la frecuencia de muestreo, la resolución adoptada y el ENOB
+esperado, y verificar experimentalmente este último.
+\item Implementar una máquina de estados de al menos siete estados con transiciones
+disparadas por eventos, documentada mediante diagrama y tabla de transiciones.
+\item Garantizar que ninguna tarea del sistema sea bloqueante, y demostrarlo midiendo el
+tiempo de ejecución de cada una con instrumental.
+\item Transmitir las variables de proceso mediante Modbus RTU sobre RS-485, con una tasa de
+actualización de \SI{5}{\hertz}.
+\item Señalizar por salida digital y por registro de comunicación la condición de
+sobrecorriente, con umbral configurable en tiempo de ejecución.
+\end{enumerate}
+
+%=================== 4. ALCANCE ===================
+\section{Alcance}
+\label{sec:alcance}
+
+\subsection{Incluye}
+
+\begin{itemize}[leftmargin=1.6em,itemsep=0.15em]
+\item Diseño y construcción de la cadena analógica completa: sensor, resistencia de carga,
+polarización, filtro antisolapamiento y protección de la entrada del conversor.
+\item Firmware completo: adquisición por temporizador y DMA, cálculo del valor eficaz,
+máquina de estados, pila Modbus RTU esclavo e interfaz local.
+\item Gabinete impreso en 3D con los pasacables y la bornera de comunicación.
+\item Calibración contra instrumento patrón y ensayos de validación documentados.
+\item Informe final con la justificación de todas las decisiones de ingeniería.
+\end{itemize}
+
+\subsection{No incluye}
+
+\begin{itemize}[leftmargin=1.6em,itemsep=0.15em]
+\item \textbf{Control del proceso.} El equipo es un transmisor: sensa, adquiere y transmite.
+No cierra lazo ni comanda actuadores de potencia.
+\item \textbf{Medición de tensión, potencia activa y factor de potencia.} Requerirían un
+segundo canal con sensado de tensión de red y medición simultánea de fase. Se dejan
+planteados como ampliación futura.
+\item \textbf{Mediciones trifásicas.} El alcance es monofásico.
+\item \textbf{Certificación metrológica.} La calibración es contra patrón de taller, no
+trazable a un laboratorio acreditado.
+\item \textbf{Implementación del protocolo HART.} El diagrama de referencia de la cátedra
+menciona HART y Fieldbus como alternativas de la capa de comunicación; se adopta Modbus RTU
+sobre RS-485 por ser el de mayor difusión y el que el grupo puede implementar y verificar con
+el instrumental disponible.
+\end{itemize}
+
+%=================== 5. ARQUITECTURA ===================
+\section{Arquitectura del sistema}
+\label{sec:arquitectura}
+
+La figura~\ref{fig:arq} instancia con componentes concretos el diagrama de referencia de la
+cátedra. La línea de puntos separa el dominio analógico del digital.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.92,transform shape,
+  bloque/.style={draw,rounded corners=2pt,minimum width=2.15cm,minimum height=1.15cm,
+                 align=center,font=\scriptsize,fill=white,thick},
+  flecha/.style={-{Latex[length=2.4mm]},thick},
+  etiq/.style={font=\scriptsize,align=center,text=black!65}]
+
+\node[bloque,fill=azul!12] (s)  at (0,0)    {SCT-013-000\\\scriptsize pinza 100 A};
+\node[bloque]              (rb) at (2.9,0)  {$R_b$ \SI{100}{\ohm}\\\scriptsize conv. I/V};
+\node[bloque]              (off)at (5.8,0)  {Polarización\\\scriptsize $+\SI{1.65}{\volt}$};
+\node[bloque,fill=azul!12] (f)  at (8.7,0)  {Filtro\\\scriptsize Sallen-Key 2.º};
+\node[bloque,fill=verde!12](adc)at (12.1,0) {ADC 12 bits\\\scriptsize interno, \SI{8}{\kilo\hertz}};
+
+\node[bloque,fill=verde!12](cpu)at (12.1,-2.4){STM32F411\\\scriptsize FSM + RMS};
+\node[bloque]              (oled)at (8.7,-2.4){OLED I²C\\\scriptsize lectura local};
+\node[bloque]              (rs)  at (12.1,-4.6){MAX485\\\scriptsize Modbus RTU};
+\node[etiq]                (red) at (8.7,-4.6){red industrial\\RS-485};
+
+\draw[flecha] (s)--(rb); \draw[flecha] (rb)--(off); \draw[flecha] (off)--(f);
+\draw[flecha] (f)--(adc); \draw[flecha] (adc)--(cpu);
+\draw[flecha] (cpu)--(oled); \draw[flecha] (cpu)--(rs); \draw[flecha] (rs)--(red);
+
+\node[etiq,below=2pt of s]  {$\pm\SI{14.1}{\milli\ampere}$};
+\node[etiq,below=2pt of rb] {$\pm\SI{1.41}{\volt}$};
+\node[etiq,below=2pt of off]{\SIrange{0.24}{3.06}{\volt}};
+\node[etiq,below=2pt of f]  {$f_c=\SI{1}{\kilo\hertz}$};
+
+\draw[dashed,thick,black!45] (10.45,1.4) -- (10.45,-1.2);
+\node[etiq,above] at (9.3,1.3) {\textbf{ANALÓGICO}};
+\node[etiq,above] at (11.9,1.3) {\textbf{DIGITAL}};
+\end{tikzpicture}
+\caption{Arquitectura del TC-20. Los valores indicados corresponden a la corriente nominal de
+\SI{20}{\ampere} y se justifican en la sección~\ref{sec:acond}.}
+\label{fig:arq}
+\end{figure}
+
+%=================== 6. ESPECIFICACIÓN ===================
+\section{Especificación técnica preliminar}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Especificación objetivo del TC-20. Es el contrato del proyecto: los ensayos de la
+sección~\ref{sec:ensayos} verifican cada una de estas filas.}
+\label{tab:espec}
+\begin{tabular}{l l l}
+\toprule
+\textbf{Parámetro} & \textbf{Valor} & \textbf{Origen} \\
+\midrule
+Variable de proceso         & Corriente alterna eficaz & — \\
+Rango de medición           & \SIrange{0}{20}{\ampere} rms & especificado \\
+Saturación                  & \SI{22.6}{\ampere} rms & calculado, §\ref{sec:acond} \\
+Frecuencia de la red        & \SI{50}{\hertz} & — \\
+Error objetivo              & $<\SI{2}{\percent}$ de la lectura & objetivo \\
+Sensibilidad de la cadena   & \SI{50}{\milli\volt\per\ampere} & calculado \\
+Aprovechamiento del ADC     & \SI{85.7}{\percent} & calculado \\
+Resolución del conversor    & 12 bits (nativo) & justificado, §\ref{sec:bits} \\
+ENOB esperado               & $\approx 10$ bits & a verificar \\
+Frecuencia de muestreo      & \SI{8}{\kilo\hertz} (160 muestras/ciclo) & justificado, §\ref{sec:fs} \\
+Ventana de integración      & 10 ciclos de red (\SI{200}{\milli\second}) & justificado \\
+Tasa de actualización       & \SI{5}{\hertz} & derivado \\
+Carga de CPU                & $<\SI{5}{\percent}$ & calculado, §\ref{sec:tiempos} \\
+Comunicación                & Modbus RTU, RS-485, \SI{19200}{bps}, 8N1 & adoptado \\
+Alimentación                & \SI{5}{\volt} USB; lógica \SI{3.3}{\volt} & — \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=================== 7. ACONDICIONAMIENTO ===================
+\section{Diseño del acondicionamiento}
+\label{sec:acond}
+
+\subsection{Conversión de corriente a tensión}
+
+El SCT-013-000 es un transformador de corriente de núcleo partido con relación nominal
+\SI{100}{\ampere} / \SI{50}{\milli\ampere}, es decir, una relación de transformación
+
+\begin{equation}
+N = \frac{\SI{100}{\ampere}}{\SI{50}{\milli\ampere}} = 2000
+\end{equation}
+
+Su salida es una \emph{corriente}, de modo que el primer paso es convertirla a tensión con una
+resistencia de carga $R_b$ (\emph{burden}). Para la corriente nominal de \SI{20}{\ampere}:
+
+\begin{equation}
+I_{sec} = \frac{I_{prim}}{N} = \frac{\SI{20}{\ampere}}{2000} = \SI{10}{\milli\ampere}\ \text{rms}
+\qquad\Longrightarrow\qquad
+\hat{I}_{sec} = \sqrt{2}\cdot\SI{10}{\milli\ampere} = \SI{14.142}{\milli\ampere}
+\end{equation}
+
+\subsection{Polarización: el problema del cero}
+
+La señal es \textbf{bipolar} y el conversor del microcontrolador es \textbf{unipolar}
+(\SIrange{0}{3.3}{\volt}): los semiciclos negativos se perderían. La solución es desplazar la
+señal hasta el centro del rango mediante un divisor resistivo:
+
+\begin{equation}
+V_{off} = V_{DD}\,\frac{R_2}{R_1+R_2}
+= \SI{3.3}{\volt}\cdot\frac{\SI{10}{\kilo\ohm}}{\SI{20}{\kilo\ohm}} = \SI{1.65}{\volt}
+\end{equation}
+
+El divisor se desacopla con un capacitor de \SI{10}{\micro\farad}, que lleva su impedancia a
+\SI{318}{\ohm} en \SI{50}{\hertz} y mantiene firme la referencia frente a la corriente
+inyectada por el sensor. El consumo del divisor es de apenas
+\SI{165}{\micro\ampere}.
+
+\subsection{Elección de la resistencia de carga}
+
+Con el offset en el centro, la excursión disponible es de $\pm\SI{1.65}{\volt}$. La elección de
+$R_b$ es un compromiso directo entre aprovechar el conversor y conservar margen de
+sobrecarga, como muestra la tabla~\ref{tab:rb}:
+
+\begin{table}[H]
+\centering
+\small
+\caption{Compromiso en la elección de la resistencia de carga.}
+\label{tab:rb}
+\begin{tabular}{c c c c c}
+\toprule
+$R_b$ & $V$ de pico a \SI{20}{\ampere} & Excursión & Aprovechamiento & Satura en \\
+\midrule
+\SI{100}{\ohm} & \SI{1.414}{\volt} & \SIrange{0.236}{3.064}{\volt} & \SI{85.7}{\percent} & \SI{22.6}{\ampere} \\
+\rowcolor{gristab}
+\SI{110}{\ohm} & \SI{1.556}{\volt} & \SIrange{0.094}{3.206}{\volt} & \SI{94.3}{\percent} & \SI{20.6}{\ampere} \\
+\SI{120}{\ohm} & \SI{1.697}{\volt} & \SIrange{-0.047}{3.347}{\volt} & \SI{102.9}{\percent} & \SI{18.9}{\ampere} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Los \SI{120}{\ohm} saturan antes de llegar a la corriente nominal y quedan descartados. Entre
+los otros dos, los \SI{110}{\ohm} aprovechan mejor el conversor pero dejan apenas un
+\SI{3}{\percent} de margen: cualquier tolerancia del sensor o de la resistencia recortaría los
+picos a plena carga. \textbf{Se adopta $R_b = \SI{100}{\ohm}$}, que conserva un
+\SI{13}{\percent} de margen de sobrecarga a cambio de ceder ocho puntos de aprovechamiento.
+
+\begin{equation}
+\boxed{\,R_b = \SI{100}{\ohm}\ \text{(metal film, }1\,\%\text{)}\,}
+\qquad
+S = \frac{R_b}{N} = \SI{50}{\milli\volt\per\ampere}
+\qquad
+P_{R_b} = I_{sec}^2 R_b = \SI{10}{\milli\watt}
+\end{equation}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.93\textwidth]{fig/f1_excursion.png}
+\caption{Excursión de la señal en la entrada del conversor. La señal nominal ocupa
+\SI{2.83}{\volt} de los \SI{3.3}{\volt} disponibles; la curva punteada muestra el inicio de la
+saturación.}
+\label{fig:excursion}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{fig/f2_burden.png}
+\caption{Compromiso en la elección de $R_b$. El punto destacado es la solución adoptada.}
+\end{figure}
+
+\paragraph{Por qué no hace falta amplificador.} Una consecuencia favorable de este
+dimensionamiento es que la señal ya ocupa el \SI{85.7}{\percent} del fondo de escala
+\emph{sin etapa de ganancia}: la adaptación se logra eligiendo $R_b$, no amplificando. El
+amplificador operacional queda relegado a dos funciones donde aporta sin introducir error de
+ganancia: separar el divisor de polarización y materializar el filtro antisolapamiento. Menos
+etapas significan menos ruido, menos deriva y menos componentes que justificar.
+
+\subsection{Esquema circuital}
+
+\begin{figure}[H]
+\centering
+
+\textbf{\small (a) Etapa de entrada: conversión I/V, protección y polarización}\\[0.6em]
+
+\begin{circuitikz}[scale=0.92,transform shape,line width=0.65pt]
+% --- sensor ---
+\node[draw,thick,minimum width=1.7cm,minimum height=2.0cm,align=center,
+      font=\scriptsize,fill=azul!12] (tc) at (0,0) {SCT-013\\[1pt]\tiny 100 A / 50 mA};
+\coordinate (t1) at ([yshift=6mm]tc.east);
+\coordinate (t2) at ([yshift=-6mm]tc.east);
+
+% --- resistencia de carga ---
+\draw (t1) -- (3.3,0.6) coordinate(A);
+\draw (t2) -- (3.3,-0.6) coordinate(B);
+\draw (A) to[R,l_=\scriptsize $R_b$ \SI{100}{\ohm}] (B);
+
+% --- proteccion: dos Zener en antiparalelo ---
+\draw (A) to[short,*-] (6.0,0.6) coordinate(ZT);
+\draw (B) to[short,*-] (6.0,-0.6) coordinate(ZB);
+\draw (4.8,0.6) to[zzD,*-*] (4.8,-0.6);
+\draw (6.0,-0.6) to[zzD,*-*] (6.0,0.6);
+\node[font=\tiny] at (5.4,1.15) {Z1};
+\draw[dashed,black!45,rounded corners=2pt] (4.35,1.0) rectangle (6.45,-1.0);
+
+% --- masa del secundario ---
+\draw (ZB) -- (7.1,-0.6) -- (7.1,-2.3) node[ground]{};
+
+% --- polarizacion ---
+\draw (ZT) -- (8.6,0.6) coordinate(P);
+\draw (P) to[R,l_=\scriptsize $R_1$ \SI{10}{\kilo\ohm}] (8.6,2.7)
+      node[vcc,font=\scriptsize]{\SI{3.3}{\volt}};
+\draw (P) to[R,l_=\scriptsize $R_2$ \SI{10}{\kilo\ohm}] (8.6,-2.3) node[ground]{};
+
+% --- desacople de la referencia ---
+\draw (P) to[short,*-] (10.4,0.6) coordinate(Q);
+\draw (Q) to[C,l=\scriptsize \SI{10}{\micro\farad},*-] (10.4,-2.3) node[ground]{};
+
+% --- salida ---
+\draw (Q) -- (12.0,0.6)
+      node[right=1pt,font=\scriptsize,align=left]{hacia\\la etapa (b)};
+\end{circuitikz}
+
+\vspace{1.6em}
+
+\textbf{\small (b) Etapa de filtrado antisolapamiento y salida al conversor}\\[0.6em]
+
+\begin{circuitikz}[scale=0.92,transform shape,line width=0.65pt]
+\node[font=\scriptsize,align=right] at (-0.95,0) {desde\\la etapa (a)};
+\draw (-0.1,0) -- (0.9,0);
+\draw (0.9,0) to[R,l=\scriptsize $R_3$ \SI{10}{\kilo\ohm}] (2.6,0) coordinate(M1);
+\draw (M1) to[R,l=\scriptsize $R_4$ \SI{10}{\kilo\ohm}] (4.3,0) coordinate(M2);
+\draw (M2) to[C,l_=\scriptsize $C_2$ \SI{10}{\nano\farad},*-] (4.3,-2.1) node[ground]{};
+
+\node[op amp,yscale=-1,scale=0.82,anchor=+] (oa) at (5.7,0) {};
+\node[font=\tiny] at ([yshift=26pt]oa.center) {MCP6002};
+\draw (M2) -- (oa.+);
+\draw (oa.out) -- ++(0.6,0) coordinate(o);
+
+% realimentacion del seguidor, por debajo
+\draw (oa.-) -- ++(-0.45,0) coordinate(fb);
+\draw (fb) -- ++(0,-0.85) coordinate(fb2);
+\draw (fb2) -- (fb2 -| o) -- (o);
+
+% condensador C1, por encima
+\draw (M1) to[short,*-] ++(0,1.9) coordinate(c1a);
+\draw (c1a) to[C,l=\scriptsize $C_1$ \SI{22}{\nano\farad}] (c1a -| o) coordinate(c1b);
+\draw (c1b) -- (o);
+
+% salida al ADC
+\draw (o) to[short,*-] ++(0.55,0) to[R,l=\scriptsize \SI{1}{\kilo\ohm}] ++(1.7,0)
+      coordinate(adc);
+\draw (adc) to[short,*-] ++(0.7,0)
+      node[right=1pt,font=\scriptsize,align=left]{ADC\\\tiny PA0};
+\end{circuitikz}
+
+\caption{Cadena de acondicionamiento, separada en sus dos etapas. En (a), $R_b$ convierte la
+corriente del secundario en tensión, el par de diodos Zener en antiparalelo Z1 protege contra
+la sobretensión que aparecería si el secundario quedara abierto (ver
+§\ref{sec:seguridad}), y el divisor $R_1$--$R_2$ desplaza la señal a \SI{1.65}{\volt}. En (b),
+el filtro Sallen-Key de segundo orden limita la banda y el seguidor presenta baja impedancia
+al conversor; la resistencia de \SI{1}{\kilo\ohm} en serie limita la corriente hacia los
+diodos de protección internos del microcontrolador.}
+\label{fig:esquema}
+\end{figure}
+
+\subsection{Advertencia de seguridad}
+\label{sec:seguridad}
+
+Dos puntos que condicionan el montaje y que el grupo debe respetar:
+
+\begin{enumerate}[leftmargin=1.6em,itemsep=0.25em]
+\item \textbf{La pinza debe abrazar un solo conductor.} Si se la coloca alrededor del cable
+bipolar completo, las corrientes de ida y de retorno se cancelan y la lectura es nula. Es
+necesario preparar un prolongador de ensayo con los conductores separados, montado dentro de
+una caja cerrada, de modo que en ningún momento queden partes energizadas accesibles.
+\item \textbf{Nunca dejar el secundario del transformador abierto con corriente en el
+primario.} Un transformador de corriente sin carga desarrolla tensiones elevadas en su
+secundario. Debe verificarse si la unidad adquirida incorpora diodos de protección internos;
+si no los tuviera, se agregan dos diodos Zener de \SI{3.3}{\volt} en antiparalelo sobre $R_b$,
+indicados como Z1 en la figura~\ref{fig:esquema}.
+\end{enumerate}
+
+%=================== 8. MUESTREO ===================
+\section{Frecuencia de muestreo}
+\label{sec:fs}
+
+El contenido espectral de la corriente de una carga industrial no se agota en la fundamental
+de \SI{50}{\hertz}. Las cargas no lineales —variadores, fuentes conmutadas, motores en
+saturación— inyectan armónicas impares cuya amplitud decrece con el orden. Si se muestrea
+demasiado lento, esas armónicas se pliegan sobre la banda útil y el valor eficaz calculado
+resulta erróneo, sin ninguna señal visible de que algo anda mal.
+
+Se adopta como objetivo medir correctamente hasta la \textbf{vigésima armónica}
+(\SI{1}{\kilo\hertz}), que concentra la práctica totalidad de la energía armónica de este tipo
+de cargas. Eso fija dos condiciones:
+
+\begin{enumerate}[leftmargin=1.6em,itemsep=0.15em]
+\item El filtro antisolapamiento debe dejar pasar \SI{1}{\kilo\hertz} con atenuación
+despreciable: se adopta un Sallen-Key de segundo orden con $f_c = \SI{1}{\kilo\hertz}$,
+realizado con $R_3=R_4=\SI{10}{\kilo\ohm}$, $C_1=\SI{22}{\nano\farad}$ y
+$C_2=\SI{10}{\nano\farad}$, lo que da $f_c=\SI{1073}{\hertz}$ y $Q=0{,}74$.
+\item La frecuencia de muestreo debe ser lo bastante alta como para que ese mismo filtro
+atenúe adecuadamente en Nyquist.
+\end{enumerate}
+
+Con $f_s = \SI{8}{\kilo\hertz}$, la frecuencia de Nyquist es $f_N = \SI{4}{\kilo\hertz}$ y la
+atenuación del filtro allí resulta
+
+\begin{equation}
+|H(f_N)| = \frac{1}{\sqrt{1+\left(f_N/f_c\right)^4}}
+= \frac{1}{\sqrt{1+4^4}} = 0{,}0624
+\qquad\Longrightarrow\qquad \SI{-24.1}{\decibel}
+\end{equation}
+
+Existe además un segundo criterio, menos evidente pero igual de importante: conviene que la
+cantidad de muestras por ciclo de red sea un \textbf{número entero}, porque el cálculo del
+valor eficaz se realiza sobre una ventana de un número entero de ciclos y cualquier fracción
+introduce un error de truncamiento que se manifiesta como una fluctuación de la lectura.
+
+\begin{equation}
+\frac{f_s}{f_0} = \frac{\SI{8000}{\hertz}}{\SI{50}{\hertz}} = 160\ \text{muestras por ciclo}
+\quad\text{(entero)}
+\end{equation}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{fig/f3_filtro.png}
+\caption{Respuesta del filtro antisolapamiento. La banda de medición llega a
+\SI{1}{\kilo\hertz} y en Nyquist la atenuación es de \SI{24.1}{\decibel}.}
+\label{fig:filtro}
+\end{figure}
+
+%=================== FILTRADO ===================
+\section{Estrategia de filtrado}
+\label{sec:filtrado}
+
+El filtrado del sistema se distribuye en dos niveles con roles netamente distintos: uno
+analógico, previo al muestreo, que es obligatorio e irreemplazable; y uno digital, posterior,
+que en este diseño resulta de muy bajo costo computacional porque la propia ventana de
+integración cumple la mayor parte del trabajo.
+
+\subsection{Por qué el filtro analógico no puede sustituirse por software}
+
+Conviene explicitarlo porque es una confusión frecuente: \textbf{ningún filtro digital puede
+corregir el solapamiento espectral una vez producido}. En el instante del muestreo, toda
+componente situada por encima de la frecuencia de Nyquist se repliega sobre la banda útil y
+queda \emph{matemáticamente indistinguible} de una componente legítima de esa misma
+frecuencia. La información no queda degradada: queda perdida.
+
+De ello se sigue que el orden y la frecuencia de corte del filtro analógico de la
+figura~\ref{fig:filtro} no admiten negociación a cambio de procesamiento posterior. Quedan
+determinados exclusivamente por la relación entre la banda útil (\SI{1}{\kilo\hertz}) y la
+frecuencia de Nyquist (\SI{4}{\kilo\hertz}).
+
+\subsection{Filtrado implícito en la ventana de integración}
+
+El cálculo del valor eficaz sobre una ventana de $M = 1600$ muestras es, formalmente, un
+filtro FIR de coeficientes unitarios —un promediador— aplicado al cuadrado de la señal. Su
+respuesta en frecuencia es
+
+\begin{equation}
+|H(f)| = \left|\frac{\sin(\pi f M / f_s)}{M\,\sin(\pi f / f_s)}\right|
+\end{equation}
+
+cuyos ceros se ubican en los múltiplos enteros de
+
+\begin{equation}
+\Delta f = \frac{f_s}{M} = \frac{\SI{8000}{\hertz}}{1600} = \SI{5}{\hertz}
+\end{equation}
+
+Como \SI{50}{\hertz} y todas sus armónicas son múltiplos de \SI{5}{\hertz}, el promediador
+\textbf{las anula exactamente}. Esta es la razón de fondo por la cual se impuso que la ventana
+abarcara un número entero de ciclos de red y que hubiera un número entero de muestras por
+ciclo: la cancelación es exacta sólo bajo esas dos condiciones. Es además el filtro más
+económico posible, ya que sus coeficientes unitarios no requieren multiplicación alguna.
+
+\subsection{Remoción de la componente continua}
+
+La tensión de polarización nunca vale exactamente \SI{1.65}{\volt}: depende de la tolerancia
+del divisor y deriva con la temperatura y con la alimentación. Restar un valor fijo, medido
+una única vez durante la calibración, deja un residuo de continua que se suma al resultado y
+\emph{aumenta espuriamente} la lectura.
+
+La solución adoptada consiste en estimar la componente continua en forma permanente mediante
+un filtro IIR pasabajos de primer orden y restarla muestra a muestra, lo que en conjunto
+equivale a un pasaaltos:
+
+\begin{equation}
+d[n] = d[n-1] + \alpha\,\bigl(x[n] - d[n-1]\bigr)
+\qquad\qquad
+y[n] = x[n] - d[n]
+\end{equation}
+
+Con $\alpha = 2^{-10}$ la constante de tiempo resulta de 1024 muestras
+(\SI{128}{\milli\second}) y la frecuencia de corte del pasaaltos es
+
+\begin{equation}
+f_c \approx \frac{\alpha\,f_s}{2\pi}
+= \frac{2^{-10}\cdot\SI{8000}{\hertz}}{2\pi} = \SI{1.24}{\hertz}
+\end{equation}
+
+muy por debajo de la fundamental, a la que atenúa apenas \SI{0.003}{\decibel}. La elección de
+una potencia de dos para $\alpha$ permite implementar el producto como un desplazamiento de
+bits, con lo cual la operación completa insume una resta, un desplazamiento y una suma.
+
+\subsection{Suavizado de la variable publicada}
+
+Sobre el valor eficaz ya calculado se aplica un promedio exponencial, también IIR de primer
+orden, para que la indicación del display y el registro Modbus no fluctúen en el último
+dígito:
+
+\begin{equation}
+\bar{I}[n] = \beta\,I_{rms}[n] + (1-\beta)\,\bar{I}[n-1]\,,
+\qquad \beta = 0{,}3
+\end{equation}
+
+Se ejecuta una vez cada \SI{200}{\milli\second}, de modo que su costo es despreciable frente
+al presupuesto temporal. La constante de tiempo resultante es de unas tres ventanas
+($\approx\SI{0.7}{\second}$), suficiente para estabilizar la lectura sin enmascarar
+transitorios de carga.
+
+\subsection{Justificación de IIR frente a FIR}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Comparación de las dos familias de filtro digital para esta aplicación.}
+\label{tab:firiir}
+\begin{tabular}{l l l}
+\toprule
+ & \textbf{FIR} & \textbf{IIR} \\
+\midrule
+Respuesta de fase            & lineal & no lineal \\
+Estabilidad                  & incondicional & depende del diseño \\
+Coeficientes para cortar cerca de continua & centenares & uno \\
+Costo por muestra            & $\approx 130$ ciclos (101 coeficientes) & $\approx 4$ ciclos \\
+Carga de CPU a \SI{8}{\kilo\hertz} & \SI{1.04}{\percent} & \SI{0.03}{\percent} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Se adopta \textbf{IIR de primer orden} para ambos filtros digitales. El fundamento es
+estructural: la cantidad de coeficientes que un FIR necesita crece a medida que su frecuencia
+de corte se aproxima a continua, y aquí se requiere cortar en el orden del hertz. Un IIR de
+primer orden resuelve con un único coeficiente lo que a un FIR le costaría más de cien, con
+una relación de costo computacional de aproximadamente treinta a uno.
+
+La única ventaja sustantiva del FIR —su fase lineal, que preserva la forma de onda— no aporta
+nada en esta aplicación: el cálculo del valor eficaz eleva al cuadrado y promedia, operación
+que descarta por completo la información de fase. Esa ventaja sí resultaría determinante si el
+alcance incluyera análisis armónico o medición de desfasaje entre tensión y corriente, lo que
+queda explícitamente fuera según la sección~\ref{sec:alcance}.
+
+\subsection{Resumen de la cadena de filtrado}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{Etapa} & \textbf{Tipo} & \textbf{Función} \\
+\midrule
+Antisolapamiento & Analógico, Sallen-Key 2.º orden, \SI{1}{\kilo\hertz} &
+Obligatorio. Impide el plegado espectral. \\
+Promediador & FIR de coeficientes unitarios, implícito &
+Anula \SI{50}{\hertz} y sus armónicas. Sin costo adicional. \\
+Remoción de continua & IIR 1.er orden, $f_c = \SI{1.24}{\hertz}$ &
+Compensa la deriva del offset de polarización. \\
+Suavizado de salida & IIR 1.er orden, $\beta = 0{,}3$ &
+Estabiliza la indicación publicada. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+El costo total del filtrado digital es inferior al \SI{0.05}{\percent} de la capacidad de
+cómputo. Cabe señalar que lo que hace viable esta economía no es ningún filtro elaborado sino
+la elección de la ventana de integración: el filtro más efectivo del sistema es el que no
+cuesta nada.
+
+%=================== 9. BITS Y ENOB ===================
+\section{Resolución del conversor y ENOB}
+\label{sec:bits}
+
+\subsection{Resolución adoptada}
+
+El escalón de cuantización referido a la variable de proceso es
+
+\begin{equation}
+q_I = \frac{V_{FS}}{2^N}\cdot\frac{N_{tr}}{R_b}
+= \frac{\SI{3.3}{\volt}}{2^{12}}\cdot\frac{2000}{\SI{100}{\ohm}} = \SI{16.1}{\milli\ampere}
+\ \text{de pico} = \SI{11.4}{\milli\ampere}\ \text{rms}
+\end{equation}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Resolución en corriente según el número de bits.}
+\begin{tabular}{c c c c}
+\toprule
+$N$ & $q$ & $q_I$ (pico) & SNR teórica \\
+\midrule
+10 & \SI{3222.7}{\micro\volt} & \SI{64.5}{\milli\ampere} & \SI{62.0}{\decibel} \\
+\rowcolor{gristab}
+\textbf{12} & \textbf{\SI{805.7}{\micro\volt}} & \textbf{\SI{16.1}{\milli\ampere}} & \textbf{\SI{74.0}{\decibel}} \\
+16 & \SI{50.4}{\micro\volt} & \SI{1.0}{\milli\ampere} & \SI{98.1}{\decibel} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Se adoptan \textbf{12 bits}, por tres razones. Es la resolución nativa del conversor integrado
+en el STM32F411, de modo que no exige hardware adicional. El escalón de \SI{11.4}{\milli\ampere}
+rms representa el \SI{0.06}{\percent} del fondo de escala, muy por debajo del
+\SI{2}{\percent} de error objetivo, con lo cual la cuantización no limita la exactitud. Y
+subir a 16 bits con un conversor externo agregaría costo y complejidad de comunicación para
+resolver una corriente de \SI{1}{\milli\ampere} que quedaría enterrada bajo el ruido de la
+instalación.
+
+\subsection{ENOB: la diferencia entre resolución y exactitud}
+
+Los 12 bits son \emph{nominales}. El número efectivo de bits —ENOB, \emph{Effective Number of
+Bits}— descuenta el ruido y la no linealidad reales del conversor, y se obtiene de la SINAD
+medida:
+
+\begin{equation}
+\mathrm{ENOB} = \frac{\mathrm{SINAD}\,[\mathrm{dB}] - 1{,}76}{6{,}02}
+\end{equation}
+
+Para el conversor interno de un STM32F4 operando en condiciones reales de placa, es razonable
+esperar un ENOB del orden de \textbf{10 bits}, lo que degrada la resolución efectiva a
+aproximadamente \SI{64.5}{\milli\ampere} de pico. Esa pérdida de dos bits proviene del ruido
+de conmutación digital acoplado a la referencia, de la calidad del plano de masa y del ruido
+propio de la etapa analógica.
+
+\textbf{La verificación experimental del ENOB es uno de los ensayos comprometidos en este
+trabajo} (§\ref{sec:ensayos}): se inyectará una señal senoidal de referencia, se adquirirá un
+bloque de muestras, se calculará su espectro y de allí la SINAD. Declarar un ENOB estimado y
+después medirlo es, precisamente, la clase de verificación que distingue un informe de
+ingeniería de una memoria descriptiva.
+
+%=================== 10. MICROCONTROLADOR ===================
+\section{Elección del microcontrolador}
+\label{sec:micro}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Comparación de candidatos.}
+\begin{tabular}{l c c c}
+\toprule
+ & \textbf{STM32F411CEU6} & ESP32 & ATmega328P \\
+\midrule
+Núcleo              & Cortex-M4F @ \SI{100}{\mega\hertz} & Xtensa LX6 @ \SI{240}{\mega\hertz} & AVR @ \SI{16}{\mega\hertz} \\
+Unidad de punto flotante & sí (simple precisión) & sí & no \\
+ADC                 & 12 bits, \SI{2.4}{MSPS} & 12 bits, no lineal & 10 bits, \SI{15}{kSPS} \\
+ENOB típico del ADC & $\approx 10$ bits & $\approx 9$ bits & $\approx 9$ bits \\
+DMA para el ADC     & sí & limitado & no \\
+Disparo del ADC por timer & sí, por hardware & parcial & sí \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Se adopta el \textbf{STM32F411CEU6} (placa WeAct Black Pill), por cuatro motivos:
+
+\begin{enumerate}[leftmargin=1.6em,itemsep=0.2em]
+\item \textbf{Calidad del conversor.} Es el criterio determinante. El ADC del ESP32 presenta
+una no linealidad integral reconocidamente pobre, lo que obligaría a una tabla de corrección
+por software y comprometería el objetivo de exactitud. El ATmega328P, con 10 bits, parte de un
+escalón cuatro veces mayor.
+\item \textbf{Disparo por temporizador y transferencia por DMA.} El TIM2 dispara las
+conversiones por hardware y el DMA deposita los resultados en memoria sin intervención del
+núcleo. Esta cadena es la que permite la arquitectura no bloqueante de la
+sección~\ref{sec:sw}; sin ella habría que leer el conversor por consulta cíclica, que es
+precisamente lo que debe evitarse.
+\item \textbf{Unidad de punto flotante.} El cálculo del valor eficaz se resuelve en aritmética
+de punto flotante de simple precisión sin penalización, con instrucciones de
+multiplicación-acumulación y de raíz cuadrada en hardware.
+\item \textbf{Disponibilidad.} El grupo ya cuenta con la placa, el programador ST-Link V2 y
+los transceptores RS-485, lo que reduce el riesgo de aprovisionamiento y el costo.
+\end{enumerate}
+
+%=================== 11. MÁQUINA DE ESTADOS ===================
+\section{Diseño de la máquina de estados}
+\label{sec:fsm}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.97,transform shape,
+  est/.style={draw,rounded corners=4pt,minimum width=2.3cm,minimum height=0.95cm,
+              align=center,font=\scriptsize,fill=white,thick},
+  tr/.style={-{Latex[length=2.2mm]},thick,black!70},
+  et/.style={font=\tiny,text=black!70,align=center,inner sep=1.6pt,fill=white}]
+
+\node[est,fill=azul!12]  (s0) at (0,6.0)    {\textbf{S0}\\INICIALIZACIÓN};
+\node[est]               (s1) at (5.3,6.0)  {\textbf{S1}\\AUTODIAGNÓSTICO};
+\node[est]               (s2) at (10.3,6.0) {\textbf{S2}\\CALIBRACIÓN};
+\node[est,fill=verde!14] (s3) at (10.3,3.0) {\textbf{S3}\\MEDICIÓN};
+\node[est,fill=orange!16](s4) at (10.3,0.0) {\textbf{S4}\\ALARMA};
+\node[est]               (s5) at (3.5,3.0)  {\textbf{S5}\\CONFIGURACIÓN};
+\node[est,fill=red!12]   (s6) at (3.5,0.0)  {\textbf{S6}\\FALLA};
+
+\draw[tr] (-2.3,6.0) -- (s0); \node[et] at (-2.75,6.0) {reset};
+\draw[tr] (s0) -- node[et,above=0pt]{EV\_INIT\_OK} (s1);
+\draw[tr] (s1) -- node[et,above=0pt]{EV\_DIAG\_OK} (s2);
+\draw[tr] (s2) -- node[et,right=1pt]{EV\_CALIB\_LISTA} (s3);
+\draw[tr] (s3) -- node[et,right=1pt]{EV\_UMBRAL\_SUP} (s4);
+\draw[tr] (s4) to[bend left=62] node[et,pos=0.5,left=2pt]{EV\_UMBRAL\_NORM} (s3);
+\draw[tr] (s3) -- node[et,above=0pt]{EV\_CMD\_CONFIG} (s5);
+\draw[tr] (s5) to[bend left=22] node[et,below=0pt,pos=0.5]{EV\_CMD\_SALIR} (s3);
+\draw[tr] (s5) to[out=70,in=250] node[et,pos=0.62,above left=-1pt]{EV\_RECALIBRAR} (s2.south west);
+\draw[tr] (s3.south west) to[out=215,in=70] node[et,pos=0.42]{EV\_ERROR\_HW} (s6.north east);
+\draw[tr] (s4) -- node[et,above=0pt]{EV\_ERROR\_HW} (s6);
+\draw[tr] (s1.south) -- (5.3,0.0) node[et,pos=0.93,right=1pt]{EV\_DIAG\_ERR} -- (s6.east);
+\end{tikzpicture}
+\caption{Máquina de estados del TC-20. El estado S6 sólo se abandona por reinicio, provocado
+por el operador o por el temporizador de vigilancia.}
+\label{fig:fsm}
+\end{figure}
+
+\subsection{Descripción de los estados}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{Estado} & \textbf{Nombre} & \textbf{Actividad} \\
+\midrule
+S0 & INICIALIZACIÓN   & Configura reloj, GPIO, ADC, DMA, TIM2, USART e I²C. No hay adquisición. \\
+S1 & AUTODIAGNÓSTICO  & Verifica que la tensión de polarización esté en $\SI{1.65}{\volt}\pm\SI{0.15}{\volt}$, que el DMA transfiera y que el lazo RS-485 responda. \\
+S2 & CALIBRACIÓN      & Promedia 4000 muestras (\SI{0.5}{\second}) con corriente nula para determinar el offset real del divisor, que nunca es exactamente $V_{DD}/2$. \\
+S3 & MEDICIÓN         & Estado normal. Adquiere en forma continua, calcula el valor eficaz cada \SI{200}{\milli\second} y actualiza los registros Modbus. \\
+S4 & ALARMA           & Idéntico a S3, más la activación de la salida digital de alarma y del bit correspondiente. Retorna a S3 con histéresis. \\
+S5 & CONFIGURACIÓN    & Acepta escritura de umbral, dirección de esclavo y constante del sensor. Suspende la publicación mientras dure. \\
+S6 & FALLA            & Error irrecuperable. Publica el código de falla y enciende el indicador. Requiere reinicio. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Tabla de transiciones}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{l l l X}
+\toprule
+\textbf{Origen} & \textbf{Evento} & \textbf{Destino} & \textbf{Acción asociada} \\
+\midrule
+S0 & EV\_INIT\_OK      & S1 & Habilita el temporizador de vigilancia \\
+S1 & EV\_DIAG\_OK      & S2 & Arranca TIM2 y el DMA \\
+S1 & EV\_DIAG\_ERR     & S6 & Registra el código de falla \\
+S2 & EV\_CALIB\_LISTA  & S3 & Fija el offset medido y habilita la publicación \\
+S3 & EV\_BLOQUE\_LISTO & S3 & Acumula la suma de cuadrados del medio buffer \\
+S3 & EV\_VENTANA\_COMP & S3 & Calcula el valor eficaz y actualiza los registros \\
+S3 & EV\_UMBRAL\_SUP   & S4 & Activa la salida digital de alarma \\
+S4 & EV\_UMBRAL\_NORM  & S3 & Desactiva la alarma (histéresis del \SI{5}{\percent}) \\
+S3 & EV\_CMD\_CONFIG   & S5 & Suspende la publicación \\
+S5 & EV\_CMD\_SALIR    & S3 & Valida y persiste los parámetros \\
+S5 & EV\_RECALIBRAR    & S2 & Reinicia la calibración de offset \\
+S3, S4 & EV\_ERROR\_HW & S6 & Detiene el DMA y señaliza \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%=================== 12. SOFTWARE ===================
+\section{Arquitectura de software orientada a eventos}
+\label{sec:sw}
+
+\subsection{Cadena de adquisición sin intervención del núcleo}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[scale=0.93,transform shape,
+  b/.style={draw,rounded corners=2pt,minimum width=2.1cm,minimum height=0.95cm,
+            align=center,font=\scriptsize,fill=white,thick},
+  fl/.style={-{Latex[length=2.3mm]},thick},
+  et/.style={font=\tiny,align=center,text=black!65}]
+\node[b,fill=azul!12] (t)  at (0,0)    {TIM2\\\tiny \SI{8}{\kilo\hertz}};
+\node[b,fill=azul!12] (a)  at (2.9,0)  {ADC1\\\tiny 12 bits};
+\node[b,fill=azul!12] (d)  at (5.8,0)  {DMA2\\\tiny buffer doble};
+\node[b]              (i)  at (8.9,0)  {ISR\\\tiny encola evento};
+\node[b,fill=verde!12](m)  at (12.0,0) {Bucle principal\\\tiny despacha la FSM};
+\draw[fl] (t) -- node[et,above]{TRGO} (a);
+\draw[fl] (a) -- node[et,above]{EOC} (d);
+\draw[fl] (d) -- node[et,above]{HT / TC} (i);
+\draw[fl] (i) -- node[et,above]{cola} (m);
+\begin{scope}[on background layer]
+\node[draw,dashed,rounded corners=4pt,fill=azul!6,inner sep=7pt,
+      fit=(t)(d),label={[font=\scriptsize\itshape,text=black!65]below:sin intervención del núcleo}] {};
+\end{scope}
+\node[et,below=15pt of i,text width=2.6cm]{$\approx\SI{2}{\micro\second}$\\cada \SI{100}{\milli\second}};
+\end{tikzpicture}
+\caption{Flujo de la adquisición. Entre el temporizador y el DMA no interviene el procesador:
+el núcleo sólo despierta dos veces cada \SI{200}{\milli\second}.}
+\label{fig:flujo}
+\end{figure}
+
+El temporizador TIM2 genera un evento de disparo por hardware (TRGO) a \SI{8}{\kilo\hertz} que
+inicia cada conversión. Al terminar, el controlador de DMA deposita el resultado en un buffer
+circular de 1600 muestras e interrumpe únicamente al llegar a la mitad y al final
+(\emph{half-transfer} y \emph{transfer-complete}), lo que materializa un esquema de doble
+buffer: mientras el DMA llena una mitad, el programa procesa la otra. \textbf{El núcleo del
+procesador no participa de la adquisición muestra a muestra.}
+
+\subsection{Las cuatro reglas que garantizan que nada bloquee}
+
+\begin{enumerate}[leftmargin=1.6em,itemsep=0.25em]
+\item \textbf{Las rutinas de interrupción no procesan, sólo encolan.} Toda ISR se limita a
+escribir un identificador de evento en una cola circular y retornar. Su duración es del orden
+de \SI{2}{\micro\second}.
+\item \textbf{No existe ninguna espera activa.} No se emplea \texttt{delay()} ni bucle de
+consulta sobre una bandera de periférico. Las temporizaciones se resuelven con marcas de
+tiempo comparadas contra el contador de SysTick, y las transferencias por UART e I²C se
+realizan por DMA.
+\item \textbf{Cada acción de la máquina de estados tiene duración acotada y conocida}, como
+documenta la tabla~\ref{tab:wcet}. Ninguna contiene bucles de duración dependiente de datos
+externos.
+\item \textbf{Temporizador de vigilancia independiente (IWDG).} Se refresca exclusivamente
+desde el bucle principal. Si una tarea se colgara pese a todo lo anterior, el watchdog
+reinicia el equipo de manera autónoma. Esta es la respuesta de diseño a la pregunta de quién
+recupera el sistema cuando no hay un operador presente: nadie tiene que hacerlo, el equipo se
+recupera solo y deja registrado el evento.
+\end{enumerate}
+
+\subsection{Estructura del bucle principal}
+
+\begin{quote}\ttfamily\small
+while (1) \{\\
+\hspace*{1.5em}evento = cola\_extraer();\hfill\textrm{\itshape // no bloqueante: retorna NINGUNO si está vacía}\\
+\hspace*{1.5em}if (evento != NINGUNO)\\
+\hspace*{3em}fsm\_despachar(estado\_actual, evento);\\
+\hspace*{1.5em}iwdg\_refrescar();\\
+\}
+\end{quote}
+
+%=================== 13. TIEMPOS ===================
+\section{Presupuesto temporal de tareas}
+\label{sec:tiempos}
+
+El período crítico es la ventana de integración de \SI{200}{\milli\second}. Todas las tareas
+deben completarse holgadamente dentro de ella.
+
+\paragraph{Tiempo de conversión.} Con el reloj del conversor a \SI{25}{\mega\hertz} y un
+tiempo de muestreo de 15 ciclos:
+
+\begin{equation}
+T_{conv} = \frac{T_{muestreo} + 12}{f_{ADC}} = \frac{15+12}{\SI{25}{\mega\hertz}}
+= \SI{1.08}{\micro\second}
+\end{equation}
+
+frente a un período de muestreo de $1/f_s = \SI{125}{\micro\second}$: el conversor ocupa el
+\SI{0.86}{\percent} del intervalo disponible.
+
+\paragraph{Cálculo del valor eficaz.} Sobre $N_m = 1600$ muestras, cada una requiere una resta
+de offset, un producto y una acumulación, estimadas en 8 ciclos de reloj en un Cortex-M4F:
+
+\begin{equation}
+t_{RMS} = \frac{N_m \cdot 8}{f_{CPU}} = \frac{1600 \cdot 8}{\SI{100}{\mega\hertz}}
+= \SI{128}{\micro\second}
+\end{equation}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Presupuesto temporal por ventana de \SI{200}{\milli\second}.}
+\label{tab:wcet}
+\begin{tabular}{l r r}
+\toprule
+\textbf{Tarea} & \textbf{Tiempo} & \textbf{\% del período} \\
+\midrule
+Conversión A/D y transferencia por DMA (1600 $\times$ \SI{1.08}{\micro\second}) & \SI{1728}{\micro\second} & 0,86 \\
+Filtrado digital de continua, IIR 1.er orden (1600 $\times$ 4 ciclos) & \SI{64}{\micro\second} & 0,03 \\
+Cálculo del valor eficaz                        & \SI{128}{\micro\second}  & 0,06 \\
+Escalado a unidades de ingeniería               & \SI{10}{\micro\second}   & 0,01 \\
+Actualización de los registros Modbus           & \SI{2}{\micro\second}    & $<$0,01 \\
+Refresco del display por I²C (cada \SI{500}{\milli\second}) & \SI{4000}{\micro\second} & 2,00 \\
+Máquina de estados y despacho de eventos        & \SI{5}{\micro\second}    & $<$0,01 \\
+\midrule
+\rowcolor{gristab}
+\textbf{Total} & \textbf{\SI{5937}{\micro\second}} & \textbf{2,97} \\
+\midrule
+\textbf{Margen disponible} & \textbf{\SI{194063}{\micro\second}} & \textbf{97,03} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La carga del procesador resulta inferior al \SI{3}{\percent}, dominada por el refresco del
+display. El margen del \SI{97}{\percent} confirma que el microcontrolador elegido no sólo es
+capaz de sostener la frecuencia de muestreo, sino que admite ampliaciones futuras —análisis
+armónico por FFT, por ejemplo— sin cambiar de plataforma.
+
+\textbf{Estos valores son estimados y serán verificados experimentalmente} conmutando un pin
+de salida al entrar y salir de cada tarea, y midiendo con osciloscopio.
+
+%=================== 14. TRAZABILIDAD ===================
+\section{Trazabilidad de los requisitos de la cátedra}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Correspondencia entre lo solicitado y su resolución en este anteproyecto.}
+\begin{tabularx}{\textwidth}{X l l}
+\toprule
+\textbf{Requisito} & \textbf{Sección} & \textbf{Estado} \\
+\midrule
+Sensar, adquirir y transmitir una variable física & §\ref{sec:arquitectura} & resuelto \\
+Transductor y conversor A/D propio del micro & §\ref{sec:acond}, §\ref{sec:bits} & resuelto \\
+Justificar la frecuencia de sampleo & §\ref{sec:fs} & resuelto \\
+Elegir cantidad de bits y justificarla & §\ref{sec:bits} & resuelto \\
+Determinar el parámetro ENOB & §\ref{sec:bits} & estimado; a verificar \\
+Justificar la elección del microcontrolador & §\ref{sec:micro} & resuelto \\
+Verificar la capacidad de cómputo a la frecuencia de trabajo & §\ref{sec:tiempos} & resuelto \\
+Implementar máquinas de estados & §\ref{sec:fsm} & resuelto \\
+Programación orientada a eventos por temporizador & §\ref{sec:sw} & resuelto \\
+Calcular los tiempos de cada tarea & §\ref{sec:tiempos} & estimado; a verificar \\
+Garantizar que ninguna tarea sea bloqueante & §\ref{sec:sw} & resuelto \\
+Adaptar la señal al rango del ADC y explotarlo al máximo & §\ref{sec:acond} & resuelto (\SI{85.7}{\percent}) \\
+Filtrado analógico y digital & §\ref{sec:fs}, §\ref{sec:filtrado} & resuelto \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%=================== 15. ENSAYOS ===================
+\section{Plan de ensayos y validación}
+\label{sec:ensayos}
+
+\begin{enumerate}[leftmargin=1.6em,itemsep=0.25em]
+\item \textbf{Verificación de la cadena analógica.} Medición con osciloscopio del offset en
+reposo y de la excursión a plena carga; comprobación de que la señal permanece dentro de
+\SIrange{0}{3.3}{\volt} y de que la saturación aparece donde fue calculada.
+\item \textbf{Linealidad y exactitud.} Comparación contra pinza amperométrica patrón en cinco
+puntos del rango (\SI{1}{\ampere}, \SI{5}{\ampere}, \SI{10}{\ampere}, \SI{15}{\ampere} y
+\SI{20}{\ampere}), con cargas resistivas conocidas. Cálculo del error y de la recta de
+regresión.
+\item \textbf{Medición del ENOB.} Inyección de una señal senoidal de referencia en lugar del
+sensor, adquisición de un bloque, cálculo de la SINAD por FFT fuera de línea y obtención del
+ENOB real del conversor.
+\item \textbf{Verificación de los tiempos de tarea.} Conmutación de un pin de salida al entrar
+y salir de cada tarea, medición con osciloscopio y contraste con la tabla~\ref{tab:wcet}.
+\item \textbf{Ensayo de no bloqueo.} Inyección de tramas Modbus a máxima tasa durante la
+adquisición, verificando que no se pierde ninguna muestra ni se degrada la tasa de
+actualización.
+\item \textbf{Recorrido completo de la máquina de estados.} Provocación deliberada de cada
+evento, incluidos los de error, verificando que todas las transiciones de la tabla ocurren.
+\item \textbf{Ensayo del temporizador de vigilancia.} Introducción intencional de un bucle
+infinito para comprobar que el equipo se reinicia solo y señaliza el evento.
+\end{enumerate}
+
+%=================== 16. MATERIALES ===================
+\section{Lista de materiales y presupuesto}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Componentes disponibles (sin costo para el proyecto).}
+\begin{tabular}{l l}
+\toprule
+\textbf{Componente} & \textbf{Origen} \\
+\midrule
+Placa WeAct STM32F411CEU6 & núcleo de procesamiento \\
+Programador ST-Link V2 & grabación y depuración \\
+2 $\times$ módulo transceptor RS-485 (MAX485) & capa de comunicación \\
+Resistencias \SI{100}{\ohm} y \SI{10}{\kilo\ohm} & $R_b$, divisor y filtro \\
+Capacitores de \SI{100}{\nano\farad} & desacople \\
+Capacitor electrolítico de \SI{100}{\micro\farad} & referencia de polarización \\
+Tiras de pines paso \SI{2.54}{\milli\meter} & conexionado \\
+Plaqueta FR4 de \SI{10}{\centi\meter}$\times$\SI{15}{\centi\meter} & circuito impreso propio \\
+Impresora 3D y filamento PLA & gabinete \\
+Protoboard, cables y fuente USB & prototipado \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Componentes a adquirir. Precios de referencia de octubre de 2026, sujetos a
+variación de plaza.}
+\begin{tabular}{l l r}
+\toprule
+\textbf{Componente} & \textbf{Detalle} & \textbf{Precio} \\
+\midrule
+Sensor SCT-013-000 & pinza no invasiva, 100 A / 50 mA & \$19.888 \\
+Adaptador USB a RS-485 & FT232RL + MAX485, para ensayos & \$8.788 \\
+Display OLED \SI{0.91}{in} & 128$\times$32, I²C, SSD1306 & \$5.145 \\
+Amplificador MCP6002 ($\times$2) & dual, rail-to-rail, DIP-8 & \$3.000 \\
+Capacitores del filtro & \SI{22}{\nano\farad} y \SI{10}{\nano\farad}, film & \$2.000 \\
+Diodos de protección & Zener \SI{3.3}{\volt} y 1N4148 & \$1.500 \\
+Bornera y zócalos & conexionado & \$2.000 \\
+\midrule
+\rowcolor{gristab}
+\textbf{Total estimado} & & \textbf{\$42.321} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El grupo ya dispone del microcontrolador, el programador, los transceptores de comunicación y
+buena parte de los pasivos, de modo que la inversión se reduce a los \$42.321 de la tabla,
+que dividida entre los tres integrantes resulta moderada. El rubro de mayor peso es el
+sensor; si su disponibilidad se demorara, la sección~\ref{sec:riesgos} contempla la
+alternativa.
+
+%=================== 17. CRONOGRAMA ===================
+\section{Cronograma}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{fig/f4_cronograma.png}
+\caption{Plan de trabajo de siete semanas, contadas desde la aprobación del anteproyecto.}
+\end{figure}
+
+El plan supone trabajar los tres frentes en paralelo: la cadena analógica, el firmware de
+adquisición y el firmware de aplicación avanzan simultáneamente desde la semana 3. Esa es la razón por la cual la división de tareas de la
+sección siguiente separa esos tres frentes y no reparte el trabajo en etapas sucesivas.
+
+El camino crítico pasa por la \textbf{compra del sensor}: toda la rama analógica depende de
+que el SCT-013 esté disponible en la semana 2. Por eso la adquisición de componentes figura
+como primera actividad, en paralelo con la aprobación del anteproyecto.
+
+%=================== 18. ORGANIZACIÓN ===================
+\section{Organización del grupo}
+
+El grupo está integrado por tres personas. Para avanzar en paralelo, se
+propone dividir el proyecto en tres frentes que avanzan simultáneamente y que sólo convergen
+en la etapa de integración. Cada integrante es responsable de su frente, pero el diseño se
+discute y se valida entre los tres.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{Frente} & \textbf{Responsable} & \textbf{Tareas} \\
+\midrule
+Cadena analógica & CT NAVARRO &
+Dimensionamiento final de $R_b$ y del filtro, armado del acondicionamiento, ensayos con
+osciloscopio, calibración contra patrón y medición del ENOB. \\
+Adquisición y tiempos & CT TEJADA &
+Configuración de TIM2, ADC y DMA con doble buffer; cálculo del valor eficaz; medición
+experimental de los tiempos de cada tarea. \\
+Estados y comunicación & Sr PUJOL &
+Máquina de estados, cola de eventos, temporizador de vigilancia, pila Modbus RTU esclavo e
+interfaz local en el display. \\
+\midrule
+\multicolumn{2}{l}{\textbf{Compartido por los tres}} &
+Revisión del diseño, gabinete impreso, integración final, ensayos de validación, informe y
+defensa. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Los tres frentes tienen interfaces definidas desde el comienzo, de modo que pueden
+desarrollarse sin esperarse mutuamente: entre el frente analógico y el de adquisición, la
+interfaz es la tensión en el pin PA0 con su rango y su offset; entre el de adquisición y el de
+aplicación, es la estructura en memoria que contiene el valor eficaz calculado y su marca de
+tiempo. Acordar esas dos interfaces en la semana 2 es lo que permite el trabajo en paralelo.
+
+%=================== 19. RIESGOS ===================
+\section{Riesgos y plan de contingencia}
+\label{sec:riesgos}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{X l X}
+\toprule
+\textbf{Riesgo} & \textbf{Impacto} & \textbf{Mitigación} \\
+\midrule
+Demora o falta de stock del SCT-013 & alto &
+Reemplazo por sensor de efecto Hall ACS712 (invasivo, con las precauciones del caso) o por
+transformador de corriente de panel. La arquitectura no cambia; sólo se recalcula $R_b$. \\
+ENOB del conversor interno peor que lo estimado & medio &
+Promediado de ventanas sucesivas y mejora del ruteo de masas. Si resultara insuficiente, se
+documenta como limitación medida, que es un resultado válido de ingeniería. \\
+Ruido de red acoplado a la etapa analógica & medio &
+Cable apantallado del sensor, masa en estrella, separación física entre la etapa analógica y
+el transceptor RS-485. \\
+Desvío del cronograma & medio &
+Se define un alcance mínimo entregable —medición, máquina de estados y transmisión Modbus,
+que es el núcleo evaluable— y se declaran prescindibles, en este orden, el display, el
+gabinete impreso y la configuración remota de parámetros. Revisión de avance al cierre de
+cada semana. \\
+Riesgo eléctrico durante los ensayos & alto &
+Prolongador de ensayo en caja cerrada, sin partes energizadas accesibles; ensayos realizados
+de a dos personas. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%=================== 20. REFERENCIAS ===================
+\section{Referencias}
+
+\begin{enumerate}[leftmargin=1.6em,itemsep=0.15em,label={[\arabic*]}]
+\item STMicroelectronics, \emph{RM0383 — Reference Manual STM32F411xC/E}.
+\item STMicroelectronics, \emph{STM32F411xC/E Datasheet}, DS10314.
+\item YHDC, \emph{SCT-013 Series Split Core Current Transformer}, hoja de datos.
+\item Microchip, \emph{MCP6001/2/4 Operational Amplifiers}, hoja de datos DS21733.
+\item Modbus Organization, \emph{Modbus over Serial Line Specification and Implementation
+Guide}, v1.02.
+\item W. Kester, \emph{Analog-Digital Conversion}, Analog Devices, 2004.
+\item IEC 61000-4-7, \emph{Testing and measurement techniques — General guide on harmonics and
+interharmonics measurements}.
+\item Apuntes de cátedra, Unidad I y Unidad II, Electrónica Industrial (501R), FIE-UNDEF, 2026.
+\end{enumerate}
+
+\end{document}

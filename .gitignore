@@ -1,0 +1,41 @@
+# --- Firmware (STM32 / CMake / VS Code) ---
+build/
+Debug/
+Release/
+*.o
+*.d
+*.elf
+*.map
+*.bin
+*.hex
+*.list
+.vscode/ipch/
+.cache/
+
+# --- KiCad ---
+*-backups/
+*.kicad_prl
+fp-info-cache
+*.bak
+*.lck
+_autosave-*
+
+# --- LaTeX ---
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+
+# --- Sistema operativo ---
+Thumbs.db
+desktop.ini
+.DS_Store
+~$*

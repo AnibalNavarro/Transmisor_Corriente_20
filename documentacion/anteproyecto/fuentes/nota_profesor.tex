@@ -1,0 +1,100 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\setmainfont{Latin Modern Roman}
+\usepackage{polyglossia}
+\setdefaultlanguage{spanish}
+\usepackage[margin=2.2cm,top=2.0cm,bottom=2.0cm]{geometry}
+\usepackage{amsmath}
+\usepackage{siunitx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage[table]{xcolor}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\sisetup{output-decimal-marker={,}, per-mode=symbol, range-phrase={ a }, range-units=single}
+\definecolor{gristab}{HTML}{F2F3F2}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.5em}
+
+\begin{document}
+
+\begin{center}
+{\large\bfseries ELECTRÓNICA INDUSTRIAL (501R)}\\[0.2em]
+{\bfseries Propuesta de trabajo final — pedido de aprobación}
+\end{center}
+
+\vspace{-0.4em}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\textbf{A:}  & Sr. Ing. Cristian Bruña \\
+\textbf{De:} & CT NAVARRO, Aníbal — CT TEJADA, Nicolás — Sr PUJOL, Santiago \\
+\textbf{Adjunto:} & Anteproyecto completo \emph{TC-20} (22 páginas), con cálculos y justificaciones
+\end{tabularx}
+
+\vspace{0.2em}
+\hrule
+\vspace{0.4em}
+
+\textbf{Qué proponemos.} Diseñar y construir el \textbf{TC-20}, un transmisor de campo que mide
+la corriente alterna eficaz de una carga monofásica de \SIrange{0}{20}{\ampere} mediante una
+pinza no invasiva (sin contacto con la red), la digitaliza con el conversor A/D interno de un
+STM32F411 y la publica cinco veces por segundo por \textbf{Modbus RTU sobre RS-485}. Sigue la
+arquitectura de transmisor indicada por la cátedra: sensor, acondicionamiento, conversión en el
+microcontrolador y salida a red industrial.
+
+\textbf{Cómo responde a lo pedido por la cátedra.}
+
+\vspace{-0.3em}
+{\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{5.3cm} X@{}}
+\toprule
+\textbf{Requisito} & \textbf{Solución propuesta} \\
+\midrule
+Máquina de estados & Siete estados: inicialización, autodiagnóstico, calibración, medición,
+alarma, configuración y falla. \\
+Eventos por temporizador, sin bloqueos & El timer dispara el ADC por hardware y el DMA
+transfiere sin intervención del núcleo; las interrupciones solo encolan eventos; temporizador
+de vigilancia ante cualquier cuelgue. \\
+Frecuencia de muestreo & \SI{8}{\kilo\hertz}: 160 muestras exactas por ciclo de red y medición
+hasta la 20.ª armónica. \\
+Bits y ENOB & 12 bits nativos del micro; ENOB estimado en 10 bits, a verificar
+experimentalmente. \\
+Explotar el rango del ADC & La señal bipolar se polariza a \SI{1.65}{\volt} y ocupa el
+\SI{85.7}{\percent} del fondo de escala, con \SI{13}{\percent} de margen de sobrecarga. \\
+Tiempos de tarea y capacidad de cómputo & Carga estimada de CPU inferior al \SI{3}{\percent};
+cada tarea se medirá con osciloscopio. \\
+\bottomrule
+\end{tabularx}}
+
+\textbf{Qué vamos a utilizar y costo.} El grupo ya dispone del microcontrolador (STM32F411
+Black Pill), el programador ST-Link, los transceptores RS-485 y buena parte de los componentes
+pasivos. Resta adquirir:
+
+\vspace{-0.3em}
+{\small
+\begin{tabularx}{\textwidth}{@{}X r@{}}
+\toprule
+\textbf{Componente} & \textbf{Precio} \\
+\midrule
+Sensor de corriente SCT-013-000 (pinza no invasiva, 100 A / 50 mA) & \$19.888 \\
+Adaptador USB a RS-485, para verificar la comunicación desde la PC & \$8.788 \\
+Display OLED I²C de \SI{0.91}{in} & \$5.145 \\
+Amplificadores operacionales MCP6002 (2 unidades) & \$3.000 \\
+Capacitores del filtro, diodos de protección, bornera y zócalos & \$5.500 \\
+\midrule
+\rowcolor{gristab}
+\textbf{Total} & \textbf{\$42.321} \\
+\bottomrule
+\end{tabularx}}
+
+\vspace{-0.2em}
+{\footnotesize\itshape Precios de referencia de octubre de 2026, sujetos a variación de plaza.}
+
+\textbf{Plazo y alcance.} Siete semanas a partir de la aprobación, con entrega en diciembre. El
+núcleo comprometido es la medición, la máquina de estados y la transmisión Modbus; el display,
+el gabinete impreso y la configuración remota se incorporan si el avance lo permite.
+
+Quedamos a disposición para cualquier ajuste del alcance y solicitamos su aprobación para
+avanzar con el desarrollo.
+
+\end{document}
