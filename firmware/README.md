@@ -1,24 +1,45 @@
 # Firmware
 
-Herramienta: **VS Code + STM32 VS Code Extension** (ST).
-Microcontrolador: **STM32F411CEU6** (placa WeAct Black Pill).
+Microcontrolador: **STM32F411CEU6** (placa WeAct Black Pill), a 96 MHz.
+Herramientas: **VS Code + PlatformIO + libopencm3**. No se usa ningún generador de código.
 
-El proyecto todavía no está creado. La estructura interna se decide en grupo al generarlo.
+- Compilar: `Ctrl+Alt+B`
+- Grabar con el ST-Link: `Ctrl+Alt+U`
 
-## Propuesta de módulos (a confirmar)
+Versión actual: **1,12**.
+
+## La regla que no se negocia
+
+**Nada bloquea.** Las interrupciones solo levantan un aviso (un bit) y el programa principal
+los atiende de a uno. No hay ninguna función de demora ni ningún `while` esperando a un periférico.
+
+La única excepción es `trabar_el_programa()`, en `prueba_de_fallas.c`: traba el programa 500 ms
+a propósito, solo cuando la red lo ordena, para demostrar qué pasa cuando una tarea bloquea.
+
+## Dónde está cada cosa
+
+Todo lo que puede necesitar un ajuste está en `include/parametros.h`.
+Toda la asignación de patas está en `include/patas.h`.
 
 | Módulo | Qué hace |
 |---|---|
-| `adquisicion` | Configura TIM2 a 8 kHz, ADC disparado por timer y DMA con doble buffer |
-| `calculo_rms` | Filtro de continua y valor eficaz sobre ventanas de 10 ciclos de red |
-| `cola_eventos` | Cola circular donde las interrupciones dejan los eventos |
-| `maquina_estados` | Los 7 estados y sus transiciones (ver anteproyecto, sección 11) |
-| `comunicacion_modbus` | Esclavo Modbus RTU sobre USART + MAX485 |
-| `interfaz_display` | Lectura local en el OLED por I²C |
-| `vigilancia` | Temporizador de vigilancia (IWDG) |
+| `main` | Arranca el equipo y atiende los avisos |
+| `parametros`, `patas` | Valores ajustables y asignación de patas |
+| `arranque`, `reloj`, `tiempo` | Puesta en marcha, reloj de 96 MHz y base de tiempo de 100 ms |
+| `avisos` | Los avisos que las interrupciones le dejan al programa principal |
+| `muestreo` | TIM3, ADC1 y DMA: entrega bloques de 1600 muestras cada 200 ms |
+| `calculo_corriente` | Valor eficaz, nivel medio, mínimo y máximo de cada bloque |
+| `maquina_estados` | Los seis estados, las fallas y los LED |
+| `puerto_rs485`, `modbus`, `registros` | Recepción y envío de tramas, protocolo y tabla de registros |
+| `puerto_i2c`, `pantalla`, `letras`, `vistas` | Envío por I²C, pantalla, tipografía y contenido de cada vista |
+| `prueba_de_fallas` | Pruebas de falla pedidas por la red |
+| `leds` | Manejo de los dos LED |
 
-## Regla que no se negocia
+## Patas usadas
 
-**Nada bloqueante:** sin `HAL_Delay()`, sin `while` esperando una bandera, sin consultas
-cíclicas a periféricos. Las interrupciones solo encolan eventos. Bloquear es causal de
-desaprobación.
+| Función | Pata |
+|---|---|
+| Medición de corriente | PA1 (ADC1, canal 1) |
+| Pantalla | PB6 (SCL) y PB7 (SDA) |
+| Red | PA9 (TX), PA10 (RX), PA8 y PB15 (sentido del módulo MAX485) |
+| LED verde y LED rojo | PB12 y PB13 |
