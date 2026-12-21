@@ -2,18 +2,25 @@
 
 | Carpeta | Contenido |
 |---|---|
-| `esquematico/` | Proyecto KiCad con el esquemático. |
-| `placa/` | Diseño de la PCB y los archivos para imprimir el planchado. |
+| `esquematico/Transmisor_de_Corriente_Alterna/` | Proyecto de KiCad 10: esquemático y placa |
+| `esquematico/Capturas del diagrama y pcb/` | Capturas del esquemático y del trazado |
+| `esquematico/protoboard/` | Esquema del prototipo en placa de pruebas |
+| `placa/` | Fotos de la fabricación y de la placa armada |
+| `simulacion_proteus/` | Simulación de la cadena analógica |
 
-## Restricciones de fabricación (PCB casera por planchado de tóner)
+## La placa
 
-- Placa de **100 × 150 mm como máximo** (FR4 doble faz de 10 × 15 cm).
+Doble faz, 87 × 72 mm, hecha por planchado de tóner y cloruro férrico.
+La Black Pill, el módulo MAX485 y la pantalla van sobre zócalos.
+
+## Restricciones de fabricación (PCB casera)
+
+- Placa de **100 × 150 mm como máximo**.
 - **Separación mínima entre cobres: 1,0 mm. Ancho mínimo de pista: 1,0 mm.**
-  Por debajo de ~0,6 mm el tóner se corre y cierra el canal.
-- Sin metalizado de agujeros: cada vía es un alambre soldado de los dos lados.
+- Sin metalizado de agujeros: cada paso de cara se suelda de los dos lados.
 
-## Pendiente antes de dibujar
+## Para una próxima revisión
 
-- **Jack hembra de 3,5 mm del sensor:** medir con el téster qué par de contactos es el bobinado
-  (resistencia baja, decenas a un par de cientos de ohm). En la placa solo se conectan esos dos.
-- Medir la separación real entre patas del jack comprado y comparar con el límite de 1,0 mm.
+- Girar 180° el zócalo J4 del módulo MAX485: en esta placa la transmisión y la recepción
+  quedaron cruzadas y se corrigieron con dos cables.
+- Antes de fabricar, imprimir el trazado en escala real y apoyar encima los módulos.
