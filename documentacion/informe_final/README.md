@@ -1,5 +1,7 @@
 # Informe final
 
-Vacío por ahora. Se empieza a armar cuando haya resultados de ensayo.
-Base: el anteproyecto (`../anteproyecto/fuentes/anteproyecto.tex`), reemplazando los valores
-estimados por los medidos (ENOB real, tiempos de tarea reales, error contra patrón).
+| Archivo | Contenido |
+|---|---|
+| `TC-20_Informe_final.docx` | Informe final |
+| `TC-20_registro_de_armado_y_ensayos.pdf` | Registro de los primeros ensayos, sobre el prototipo en placa de pruebas |
+| `imagenes/` | Figuras, fotos y capturas usadas en el informe y en la presentación |
