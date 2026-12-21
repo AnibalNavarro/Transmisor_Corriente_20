@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>TC-20 · Prueba de fallas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* Mismos colores que el panel principal (pagina.html). */
+  :root {
+    --fondo: #0b0b0b;
+    --tarjeta: #191919;
+    --borde: rgba(255, 255, 255, 0.10);
+    --borde-fuerte: rgba(255, 255, 255, 0.22);
+    --texto: #efefef;
+    --texto-suave: #9c9c9c;
+    --eje: #474747;
+    --serie: #338ced;
+    --normal: #0aac23;
+    --aviso: #fbb315;
+    --critico: #dc3c3d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--fondo); color: var(--texto); padding: 16px;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 16px; line-height: 1.45;
+    display: flex; flex-direction: column; gap: 14px; min-height: 100vh;
+  }
+  h1, h2, h3 { margin: 0; font-weight: 600; }
+  h1 { font-size: 22px; }
+  h2 {
+    font-size: 15px; text-transform: uppercase; letter-spacing: 0.06em;
+    display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--borde-fuerte);
+  }
+  h2::before { content: ""; width: 4px; height: 18px; border-radius: 2px; background: var(--serie); flex: none; }
+  h3 { font-size: 13px; color: var(--texto-suave); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 14px; }
+  p { margin: 4px 0 0; }
+
+  header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header .subtitulo { color: var(--texto-suave); font-size: 14px; }
+  header .derecha { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+  .enlace {
+    color: var(--texto); text-decoration: none; border: 1px solid var(--eje); border-radius: 8px;
+    padding: 6px 12px; font-size: 14px; white-space: nowrap;
+  }
+  .enlace:hover { border-color: var(--texto-suave); background: #232323; }
+  .pastilla { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--borde); font-size: 14px; white-space: nowrap; }
+  .pastilla .punto { width: 10px; height: 10px; border-radius: 50%; background: var(--texto-suave); }
+  .pastilla.bien .punto { background: var(--normal); }
+  .pastilla.mal { border-color: var(--aviso); }
+  .pastilla.mal .punto { background: var(--aviso); }
+
+  .tarjeta { background: var(--tarjeta); border: 1px solid var(--borde-fuerte); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; min-width: 0; }
+
+  /* ---- franja con lo que esta haciendo el equipo ---- */
+  #ahora { display: grid; grid-template-columns: auto 1fr auto auto; gap: 22px; align-items: center; }
+  #estado {
+    display: inline-flex; align-items: center; gap: 10px; padding: 10px 20px; border-radius: 10px;
+    font-size: 26px; font-weight: 600; background: #2a2a2a; white-space: nowrap;
+  }
+  #estado.medicion { background: var(--normal); color: #ffffff; }
+  #estado.alarma, #estado.falla { background: var(--critico); color: #ffffff; }
+  #estado.falla { animation: parpadeo 0.8s steps(1) infinite; }
+  #estado.sin-datos { background: transparent; border: 1px solid var(--aviso); color: var(--aviso); }
+  @keyframes parpadeo { 50% { opacity: 0.35; } }
+  #detalle { font-size: 18px; }
+  #detalle small { display: block; color: var(--texto-suave); font-size: 14px; margin-top: 2px; }
+  .datos-chicos { display: flex; gap: 26px; font-size: 13px; color: var(--texto-suave); }
+  .datos-chicos b { display: block; font-size: 19px; color: var(--texto); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* ---- las tres fallas ---- */
+  #fallas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; flex: 1; }
+  .falla .numero { color: var(--texto-suave); font-weight: 400; }
+  .falla ul { margin: 4px 0 0; padding-left: 20px; }
+  .falla li { margin-top: 2px; }
+  .falla .pie { margin-top: auto; padding-top: 16px; }
+  .falla.en-prueba { border-color: var(--critico); border-width: 2px; }
+  button.probar {
+    background: var(--critico); color: #ffffff; border: 0; border-radius: 8px; padding: 10px 16px; width: 100%;
+    font-size: 16px; font-weight: 600; font-family: inherit; cursor: pointer;
+  }
+  button.probar:hover { filter: brightness(1.12); }
+  button.probar:disabled { opacity: 0.45; cursor: default; filter: none; }
+  .aviso-de-prueba { font-size: 14px; color: var(--texto-suave); margin-bottom: 10px; }
+
+  #reiniciar {
+    background: transparent; color: var(--texto); border: 1px solid var(--texto-suave); border-radius: 8px;
+    padding: 10px 16px; font-size: 15px; font-weight: 600; font-family: inherit; cursor: pointer; white-space: nowrap;
+  }
+  #reiniciar:hover { background: #232323; }
+  #reiniciar.confirmar { background: var(--aviso); border-color: var(--aviso); color: #0b0b0b; }
+  #reiniciar:disabled { opacity: 0.45; cursor: default; }
+  .reinicio { text-align: center; font-size: 12px; color: var(--texto-suave); max-width: 190px; }
+  .reinicio span { display: block; margin-top: 6px; }
+  #resultado { min-height: 22px; font-size: 15px; color: var(--texto-suave); }
+  #resultado.mal { color: var(--aviso); }
+
+  .dos-columnas { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; }
+  ol { margin: 10px 0 0; padding-left: 22px; }
+  ol li { margin-top: 4px; }
+  #eventos { margin-top: 10px; font-size: 15px; max-height: 170px; overflow-y: auto; }
+  .evento { display: flex; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--borde); }
+  .evento .hora { color: var(--texto-suave); font-variant-numeric: tabular-nums; flex: none; }
+
+  @media (max-width: 1100px) {
+    #fallas, .dos-columnas { grid-template-columns: 1fr; }
+    #ahora { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>TC-20 · Mantenimiento: prueba de fallas</h1>
+    <div class="subtitulo">Para comprobar, sin abrir el gabinete, que el equipo reacciona bien ante una falla</div>
+  </div>
+  <div class="derecha">
+    <a class="enlace" href="/">← Volver al panel</a>
+    <span id="comunicacion" class="pastilla"><span class="punto"></span><span id="texto-de-comunicacion">Conectando…</span></span>
+  </div>
+</header>
+
+<section class="tarjeta" id="ahora">
+  <span id="estado" class="sin-datos"><span id="signo">○</span><span id="nombre-del-estado">Sin datos</span></span>
+  <div id="detalle">—</div>
+  <div class="datos-chicos">
+    <div>Corriente<b id="corriente">—</b></div>
+    <div>Nivel medio<b id="nivel-medio">—</b></div>
+    <div>Bloques perdidos<b id="perdidos">—</b></div>
+  </div>
+  <div class="reinicio">
+    <button id="reiniciar" type="button">Reiniciar el equipo</button>
+    <span>Igual que apretar NRST: arranca de nuevo, con los contadores en 0 y el umbral de arranque.</span>
+  </div>
+</section>
+
+<div id="fallas">
+  <section class="tarjeta falla" data-falla="1">
+    <h2><span><span class="numero">Falla 1 ·</span> Referencia de 1,65 V fuera de rango</span></h2>
+    <h3>Qué vigila el equipo</h3>
+    <p>La señal de la pinza es alterna, y para que el ADC pueda verla entera se la monta sobre una tensión fija de 1,65 V (la mitad de 3,3 V). El promedio de las muestras tiene que dar cerca de 2048 cuentas. Si se aleja más de un 10 %, hay falla.</p>
+    <h3>Por qué puede pasar de verdad</h3>
+    <ul>
+      <li>Una resistencia del divisor que arma los 1,65 V rota o mal soldada.</li>
+      <li>El operacional dañado o sin alimentación.</li>
+      <li>Un problema en los 3,3 V de la placa.</li>
+    </ul>
+    <h3>Por qué importa</h3>
+    <p>Si el centro se corre, la mitad de la onda se recorta contra el piso o el techo y la corriente calculada es falsa.</p>
+    <div class="pie"><button class="probar" type="button" data-falla="1">Probar la falla 1</button></div>
+  </section>
+
+  <section class="tarjeta falla" data-falla="2">
+    <h2><span><span class="numero">Falla 2 ·</span> Señal fuera del rango del ADC</span></h2>
+    <h3>Qué vigila el equipo</h3>
+    <p>El ADC mide de 0 a 4095 cuentas. En cada bloque de 1600 muestras el equipo guarda la más baja y la más alta. Si alguna tocó el piso o el techo, hay falla.</p>
+    <h3>Por qué puede pasar de verdad</h3>
+    <ul>
+      <li>Una corriente más grande que la que el equipo puede medir (más de unos 25 A).</li>
+      <li>El pico de arranque de un motor.</li>
+    </ul>
+    <h3>Por qué importa</h3>
+    <p>La onda queda recortada: le falta la punta. El valor eficaz que se calcula con una onda recortada es menor que el real, así que el número engaña.</p>
+    <div class="pie"><button class="probar" type="button" data-falla="2">Probar la falla 2</button></div>
+  </section>
+
+  <section class="tarjeta falla" data-falla="3">
+    <h2><span><span class="numero">Falla 3 ·</span> Bloque de muestras sin procesar</span></h2>
+    <h3>Qué vigila el equipo</h3>
+    <p>Cada 200 ms llega un bloque nuevo de muestras. El programa tiene que terminar con uno antes de que llegue el siguiente. Si no llega, ese bloque se pierde y el equipo lo cuenta.</p>
+    <h3>Por qué puede pasar de verdad</h3>
+    <ul>
+      <li>Que alguna tarea del programa se quede esperando y trabe a las demás.</li>
+    </ul>
+    <h3>Por qué importa</h3>
+    <p>Es la prueba de que nada bloquea: el cálculo tarda unos 0,19 ms de los 200 ms disponibles. Mientras "Bloques perdidos" siga en 0, el programa nunca se trabó.</p>
+    <h3>Qué se ve durante la prueba</h3>
+    <p>Medio segundo con la pantalla congelada, el LED verde quieto y el equipo sin contestar a la red. Después, la falla.</p>
+    <div class="pie">
+      <div class="aviso-de-prueba">Esta prueba traba el programa de verdad durante medio segundo. "Bloques perdidos" queda en 1 o 2 hasta reiniciar el equipo.</div>
+      <button class="probar" type="button" data-falla="3">Probar la falla 3</button>
+    </div>
+  </section>
+</div>
+
+<div id="resultado" role="status"></div>
+
+<div class="dos-columnas">
+  <section class="tarjeta">
+    <h2>Cómo funciona la prueba</h2>
+    <ol>
+      <li>Este panel le escribe al TC-20 un casillero de configuración (Modbus, función 06) con el número de la falla.</li>
+      <li>El equipo provoca la causa, sin cambiar el estado a mano. En las fallas 1 y 2 altera durante 2 segundos la medición que sale del cálculo. En la falla 3 traba el programa medio segundo: el muestreo sigue solo y se pierden bloques de verdad.</li>
+      <li>El control de siempre detecta el problema y la máquina de estados pasa a <b>Falla</b>: LED rojo parpadeando, y la pantalla y la red avisan que es una <b>prueba</b>.</li>
+      <li>Cuando la medición vuelve a estar sana durante 5 segundos, el equipo pasa a <b>Autodiagnóstico</b> y, 5 segundos después, a <b>Medición</b>. Se recupera solo.</li>
+    </ol>
+  </section>
+  <section class="tarjeta">
+    <h2>Registro de eventos</h2>
+    <div id="eventos"></div>
+  </section>
+</div>
+
+<script>
+/* LOGICA, en grande: igual que el panel principal, cada medio segundo le pide
+   los datos al programa y muestra en que estado esta el equipo. Los botones
+   le piden al programa que mande la orden de prueba al TC-20. */
+
+const elemento = (id) => document.getElementById(id);
+const conComa = (numero, decimales) => numero.toFixed(decimales).replace(".", ",");
+
+const ASPECTO = {
+  INICIO:          { clase: "",         signo: "◇", nombre: "Inicio" },
+  AUTODIAGNOSTICO: { clase: "",         signo: "◇", nombre: "Autodiagnóstico" },
+  MEDICION:        { clase: "medicion", signo: "●", nombre: "Midiendo" },
+  ALARMA:          { clase: "alarma",   signo: "▲", nombre: "Alarma" },
+  CONFIGURACION:   { clase: "",         signo: "◆", nombre: "Configuración" },
+  FALLA:           { clase: "falla",    signo: "✖", nombre: "Falla" },
+};
+
+async function pedirDatos() {
+  try {
+    const respuesta = await fetch("/datos", { cache: "no-store" });
+    mostrar(await respuesta.json());
+  } catch (error) {
+    elemento("comunicacion").className = "pastilla mal";
+    elemento("texto-de-comunicacion").textContent = "El programa del panel está cerrado";
+    mostrarEstado(null);
+  }
+}
+
+function mostrar(datos) {
+  const red = datos.comunicacion;
+  let textoDeRed = "TC-20 en línea";
+  if (!red.puerto_abierto) textoDeRed = `Puerto ${red.puerto} no disponible`;
+  else if (!red.en_linea) textoDeRed = "Sin respuesta del TC-20";
+  elemento("comunicacion").className = "pastilla " + (red.en_linea ? "bien" : "mal");
+  elemento("texto-de-comunicacion").textContent = textoDeRed;
+
+  mostrarEstado(red.en_linea ? datos.medicion : null);
+
+  elemento("eventos").replaceChildren(...datos.eventos.slice(0, 12).map((evento) => {
+    const renglon = document.createElement("div"); renglon.className = "evento";
+    const hora = document.createElement("span"); hora.className = "hora"; hora.textContent = evento.hora;
+    const texto = document.createElement("span"); texto.textContent = evento.texto;
+    renglon.append(hora, texto);
+    return renglon;
+  }));
+}
+
+function mostrarEstado(medicion) {
+  const estado = elemento("estado");
+  const enFalla = medicion !== null && medicion.estado_nombre === "FALLA";
+
+  /* Mientras el equipo esta en falla no se puede pedir otra prueba. */
+  for (const boton of document.querySelectorAll("button.probar")) boton.disabled = (medicion === null) || enFalla;
+  for (const tarjeta of document.querySelectorAll(".falla")) {
+    const esEsta = enFalla && Number(tarjeta.dataset.falla) === medicion.falla;
+    tarjeta.className = "tarjeta falla" + (esEsta ? " en-prueba" : "");
+  }
+
+  if (medicion === null) {
+    estado.className = "sin-datos";
+    elemento("signo").textContent = "○";
+    elemento("nombre-del-estado").textContent = "Sin datos";
+    elemento("detalle").textContent = "—";
+    for (const id of ["corriente", "nivel-medio", "perdidos"]) elemento(id).textContent = "—";
+    return;
+  }
+
+  const aspecto = ASPECTO[medicion.estado_nombre] || { clase: "", signo: "?", nombre: medicion.estado_nombre };
+  estado.className = aspecto.clase;
+  elemento("signo").textContent = aspecto.signo;
+  elemento("nombre-del-estado").textContent = aspecto.nombre;
+
+  let detalle = "El equipo funciona normalmente";
+  let aclaracion = "";
+  if (enFalla) {
+    detalle = `Falla ${medicion.falla}: ${medicion.falla_nombre}`;
+    aclaracion = medicion.prueba ? "Es una prueba pedida desde esta página. El equipo se recupera solo."
+                                 : "No es una prueba: el equipo la detectó por su cuenta.";
+  } else if (medicion.estado_nombre === "AUTODIAGNOSTICO") {
+    detalle = "Comprobando que la señal esté sana antes de volver a medir";
+  } else if (medicion.estado_nombre === "ALARMA") {
+    detalle = "La corriente superó el umbral de alarma";
+  } else if (medicion.estado_nombre === "INICIO") {
+    detalle = "Recién encendido";
+  } else if (medicion.estado_nombre === "CONFIGURACION") {
+    detalle = "El equipo recibió un umbral nuevo";
+  }
+  const caja = elemento("detalle");
+  caja.textContent = detalle;
+  if (aclaracion !== "") {
+    const chico = document.createElement("small"); chico.textContent = aclaracion;
+    caja.append(chico);
+  }
+
+  elemento("corriente").textContent = conComa(medicion.corriente_a, 2) + " A";
+  elemento("nivel-medio").textContent = medicion.nivel_medio_cuentas;
+  elemento("perdidos").textContent = medicion.bloques_perdidos;
+}
+
+async function probar(falla) {
+  const resultado = elemento("resultado");
+  resultado.className = "";
+  resultado.textContent = "Enviando la orden…";
+  try {
+    const respuesta = await fetch("/prueba", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ falla: falla }),
+    });
+    if (!respuesta.ok) {
+      resultado.className = "mal";
+      resultado.textContent = "Cerrá la ventana negra del panel y abrí de nuevo iniciar_panel";
+      return;
+    }
+    const contestacion = await respuesta.json();
+    resultado.className = contestacion.bien ? "" : "mal";
+    resultado.textContent = contestacion.mensaje;
+  } catch (error) {
+    resultado.className = "mal";
+    resultado.textContent = "El programa del panel no contesta";
+  }
+}
+
+/* Reiniciar pide dos toques, para que no se dispare por error: el primero
+   cambia el cartel del boton y el segundo manda la orden. */
+let esperandoConfirmacion = null;
+
+async function reiniciar() {
+  const boton = elemento("reiniciar");
+  const resultado = elemento("resultado");
+  if (esperandoConfirmacion === null) {
+    boton.className = "confirmar";
+    boton.textContent = "Apretá de nuevo para confirmar";
+    esperandoConfirmacion = setTimeout(() => {
+      boton.className = ""; boton.textContent = "Reiniciar el equipo"; esperandoConfirmacion = null;
+    }, 4000);
+    return;
+  }
+  clearTimeout(esperandoConfirmacion);
+  esperandoConfirmacion = null;
+  boton.className = "";
+  boton.textContent = "Reiniciar el equipo";
+  boton.disabled = true;
+  resultado.className = "";
+  resultado.textContent = "Enviando la orden…";
+  try {
+    const respuesta = await fetch("/reiniciar", { method: "POST" });
+    if (!respuesta.ok) {
+      resultado.className = "mal";
+      resultado.textContent = "Cerrá la ventana negra del panel y abrí de nuevo iniciar_panel";
+    } else {
+      const contestacion = await respuesta.json();
+      resultado.className = contestacion.bien ? "" : "mal";
+      resultado.textContent = contestacion.mensaje;
+    }
+  } catch (error) {
+    resultado.className = "mal";
+    resultado.textContent = "El programa del panel no contesta";
+  }
+  boton.disabled = false;
+}
+
+elemento("reiniciar").addEventListener("click", reiniciar);
+
+for (const boton of document.querySelectorAll("button.probar")) {
+  boton.addEventListener("click", () => probar(Number(boton.dataset.falla)));
+}
+
+setInterval(pedirDatos, 500);
+pedirDatos();
+</script>
+</body>
+</html>

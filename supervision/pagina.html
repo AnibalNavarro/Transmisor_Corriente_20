@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>TC-20 · Supervisión</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* ------------------------------------------------------------------
+     Colores. Estan todos aca para cambiarlos en un solo lugar.
+     Criterio: fondo oscuro y neutro; el color se reserva para el estado
+     (verde normal, rojo alarma o falla, amarillo aviso).
+     ------------------------------------------------------------------ */
+  :root {
+    --fondo: #0b0b0b;
+    --tarjeta: #191919;
+    --borde: rgba(255, 255, 255, 0.10);
+    --borde-fuerte: rgba(255, 255, 255, 0.22);   /* contorno de las tarjetas y linea de los titulos */
+    --texto: #efefef;
+    --texto-suave: #9c9c9c;
+    --grilla: #303030;
+    --eje: #474747;
+    --serie: #338ced;          /* la corriente, en la barra y en el grafico */
+    --normal: #0aac23;
+    --aviso: #fbb315;
+    --critico: #dc3c3d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--fondo); color: var(--texto);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 15px;
+    display: flex; flex-direction: column; padding: 16px; gap: 14px; min-height: 100vh;
+  }
+  h1, h2 { margin: 0; font-weight: 600; }
+  h1 { font-size: 22px; }
+  h2 {
+    font-size: 15px; color: var(--texto); text-transform: uppercase; letter-spacing: 0.06em;
+    display: flex; align-items: center; gap: 10px;
+  }
+  h2::before { content: ""; width: 4px; height: 18px; border-radius: 2px; background: var(--serie); flex: none; }
+  /* la franja del titulo de cada tarjeta, separada del contenido por una linea */
+  .tarjeta > h2, .tarjeta > .cabecera { padding-bottom: 12px; border-bottom: 1px solid var(--borde-fuerte); }
+
+  /* ---- encabezado ---- */
+  header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header .subtitulo { color: var(--texto-suave); font-size: 14px; }
+  header .derecha { margin-left: auto; display: flex; align-items: center; gap: 18px; }
+  header .materia { text-align: right; font-size: 14px; line-height: 1.35; }
+  header .materia div:last-child { color: var(--texto-suave); font-size: 13px; }
+  #reloj { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .enlace {
+    color: var(--texto); text-decoration: none; border: 1px solid var(--eje); border-radius: 8px;
+    padding: 6px 12px; font-size: 14px; white-space: nowrap;
+  }
+  .enlace:hover { border-color: var(--texto-suave); background: #232323; }
+  /* el boton que lleva a la pagina de pruebas va en rojo: desde ahi se provocan fallas */
+  .enlace.de-pruebas { background: var(--critico); border-color: var(--critico); color: #ffffff; font-weight: 600; }
+  .enlace.de-pruebas:hover { background: var(--critico); border-color: var(--critico); filter: brightness(1.12); }
+  .pastilla {
+    display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px;
+    border-radius: 999px; border: 1px solid var(--borde); font-size: 14px; white-space: nowrap;
+  }
+  .pastilla .punto { width: 10px; height: 10px; border-radius: 50%; background: var(--texto-suave); }
+  .pastilla.bien .punto { background: var(--normal); }
+  .pastilla.mal { border-color: var(--aviso); }
+  .pastilla.mal .punto { background: var(--aviso); }
+
+  /* ---- grilla de tarjetas ---- */
+  main { flex: 1; display: grid; gap: 14px; grid-template-columns: 400px minmax(0, 1fr) 440px; grid-template-rows: minmax(380px, 1fr) auto; }
+  .fila-de-abajo { grid-column: 1 / -1; display: grid; gap: 14px; grid-template-columns: 0.85fr 1fr 1.3fr 1.35fr; }
+  .tarjeta { background: var(--tarjeta); border: 1px solid var(--borde-fuerte); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; min-width: 0; }
+
+  /* ---- tarjeta de la medicion ---- */
+  #tarjeta-medicion { border-width: 2px; }
+  #tarjeta-medicion.alarma, #tarjeta-medicion.falla { border-color: var(--critico); }
+  .cabecera { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  #estado {
+    display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 8px;
+    font-size: 17px; font-weight: 600; background: #2a2a2a; color: var(--texto);
+  }
+  #estado.medicion { background: var(--normal); color: #ffffff; }
+  #estado.alarma, #estado.falla { background: var(--critico); color: #ffffff; }
+  #estado.falla { animation: parpadeo 0.8s steps(1) infinite; }
+  #estado.sin-datos { background: transparent; border: 1px solid var(--aviso); color: var(--aviso); }
+  @keyframes parpadeo { 50% { opacity: 0.35; } }
+
+  #corriente { margin: auto 0 0; display: flex; align-items: baseline; gap: 14px; line-height: 1; }
+  #corriente .valor { font-size: 112px; font-weight: 600; letter-spacing: -0.02em; }
+  #corriente .valor.sin-valor { color: var(--eje); }
+  #corriente .unidad { font-size: 44px; color: var(--texto-suave); }
+  #detalle-del-estado { min-height: 22px; margin-top: 6px; color: var(--texto-suave); }
+
+  .barra { margin-top: 18px; position: relative; padding-top: 18px; }
+  .barra .riel { height: 18px; background: #2a2a2a; border-radius: 4px; overflow: hidden; }
+  .barra .relleno { height: 100%; width: 0%; background: var(--serie); border-radius: 0 4px 4px 0; transition: width 0.3s; }
+  .barra .marca { position: absolute; top: 0; width: 2px; height: 40px; background: var(--texto); transform: translateX(-1px); }
+  .barra .marca span { position: absolute; top: -3px; left: 6px; font-size: 12px; color: var(--texto); white-space: nowrap; }
+  .barra .marca.a-la-izquierda span { left: auto; right: 6px; }
+  .escala { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--texto-suave); font-variant-numeric: tabular-nums; }
+
+  .resumen { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--borde); }
+  .resumen div { font-size: 12px; color: var(--texto-suave); }
+  .resumen b { display: block; font-size: 18px; font-weight: 600; color: var(--texto); font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .leds { display: flex; gap: 18px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--borde); font-size: 13px; color: var(--texto-suave); align-items: center; }
+  .led { display: inline-flex; align-items: center; gap: 7px; }
+  .led i { width: 14px; height: 14px; border-radius: 50%; background: #2a2a2a; border: 1px solid var(--eje); }
+  .led.verde.encendido i { background: var(--normal); border-color: var(--normal); }
+  .led.rojo.encendido i { background: var(--critico); border-color: var(--critico); }
+  .led.lento i { animation: parpadeo-led 1s steps(1) infinite; }
+  .led.rapido i { animation: parpadeo-led 0.4s steps(1) infinite; }
+  @keyframes parpadeo-led { 50% { background: #2a2a2a; border-color: var(--eje); } }
+
+  .boton-de-guardar {
+    background: var(--serie); color: #ffffff; border: 0; border-radius: 8px;
+    padding: 7px 14px; font-size: 15px; font-weight: 600; font-family: inherit; cursor: pointer; white-space: nowrap;
+  }
+  .boton-de-guardar:hover, .formulario button:hover { filter: brightness(1.12); }
+  .boton-de-guardar:disabled { opacity: 0.5; cursor: default; }
+  #resultado-del-guardado { min-height: 20px; margin-top: 8px; font-size: 14px; color: var(--texto-suave); text-align: right; }
+  #resultado-del-guardado.bien { color: var(--texto); }
+  #resultado-del-guardado.mal { color: var(--aviso); }
+
+  /* ---- maquina de estados ---- */
+  #tarjeta-estados svg { width: 100%; flex: 1; min-height: 0; margin-top: 12px; }
+  .caja rect { fill: #232323; stroke: var(--eje); stroke-width: 1; }
+  .caja text { fill: var(--texto-suave); font-size: 15.5px; text-anchor: middle; dominant-baseline: central; }
+  .caja.actual rect { fill: var(--texto); stroke: var(--texto); }
+  .caja.actual text { fill: #0b0b0b; font-weight: 600; }
+  .caja.actual.medicion rect { fill: var(--normal); stroke: var(--normal); }
+  .caja.actual.alarma rect, .caja.actual.falla rect { fill: var(--critico); stroke: var(--critico); }
+  .caja.actual.medicion text, .caja.actual.alarma text, .caja.actual.falla text { fill: #ffffff; }
+  .caja.actual.falla { animation: parpadeo 0.8s steps(1) infinite; }
+  .flecha { fill: none; stroke: var(--eje); stroke-width: 1.5; marker-end: url(#punta); }
+  .flecha.reciente { stroke: var(--texto); stroke-width: 2.5; marker-end: url(#punta-reciente); }
+  #ultimo-cambio { font-size: 13px; color: var(--texto-suave); min-height: 18px; margin-top: 4px; }
+
+  /* ---- grafico ---- */
+  #caja-del-grafico { position: relative; flex: 1; min-height: 240px; margin-top: 4px; }
+  #grafico { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #globo {
+    position: absolute; pointer-events: none; display: none; background: #2a2a2a; border: 1px solid var(--borde);
+    border-radius: 8px; padding: 6px 10px; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  #globo b { font-size: 15px; }
+
+  /* ---- tarjetas de abajo ---- */
+  .dato { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--borde); font-size: 17px; }
+  .dato:last-child { border-bottom: 0; }
+  .dato span:first-child { color: var(--texto-suave); white-space: nowrap; }
+  .dato span:last-child { font-variant-numeric: tabular-nums; text-align: right; }
+  .contenido { margin-top: 10px; }
+
+  #umbral-actual { font-size: 40px; font-weight: 600; margin: 10px 0 12px; }
+  #umbral-actual small { font-size: 20px; color: var(--texto-suave); font-weight: 400; }
+  .formulario { display: flex; gap: 8px; }
+  .formulario input {
+    flex: 1; min-width: 0; background: #0b0b0b; color: var(--texto); border: 1px solid var(--eje);
+    border-radius: 8px; padding: 9px 10px; font-size: 16px; font-family: inherit;
+  }
+  .formulario input:focus { outline: 2px solid var(--serie); outline-offset: 1px; }
+  .formulario button {
+    background: var(--serie); color: #ffffff; border: 0; border-radius: 8px; padding: 9px 14px;
+    font-size: 15px; font-family: inherit; font-weight: 600; cursor: pointer;
+  }
+  .formulario button:disabled { opacity: 0.5; cursor: default; }
+  #resultado-del-umbral { min-height: 20px; margin-top: 8px; font-size: 14px; color: var(--texto-suave); }
+  #resultado-del-umbral.mal { color: var(--aviso); }
+  .nota { font-size: 13px; color: var(--texto-suave); margin-top: auto; padding-top: 8px; }
+
+  .trama { font-family: ui-monospace, Consolas, monospace; font-size: 14px; word-break: break-all; color: var(--texto); margin: 2px 0 8px; min-height: 16px; }
+  .rotulo { font-size: 13px; color: var(--texto-suave); margin-top: 6px; }
+
+  #eventos { margin-top: 10px; overflow-y: auto; max-height: 215px; font-size: 15px; }
+  .evento { display: flex; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--borde); }
+  .evento .hora { color: var(--texto-suave); font-variant-numeric: tabular-nums; flex: none; }
+  .evento .signo { flex: none; width: 14px; text-align: center; color: var(--texto-suave); }
+  .evento.alarma .signo, .evento.falla .signo { color: var(--critico); }
+  .evento.aviso .signo { color: var(--aviso); }
+
+  @media (max-width: 1350px) {
+    main { grid-template-columns: 400px minmax(0, 1fr); }
+    #tarjeta-estados { grid-column: 1 / -1; grid-row: 2; }
+    #tarjeta-estados svg { max-height: 300px; }
+    .fila-de-abajo { grid-row: 3; }
+  }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; grid-template-rows: auto; }
+    .fila-de-abajo { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>TC-20 · Transmisor de corriente alterna</h1>
+    <div class="subtitulo">Estación de supervisión · Modbus RTU · <span id="datos-de-red">—</span></div>
+  </div>
+  <div class="derecha">
+    <div class="materia">
+      <div>Electrónica Industrial 501R · Facultad de Ingeniería del Ejército</div>
+      <div>CT Navarro · CT Tejada · Sr Pujol · Prof. Ing. Cristian Bruña</div>
+    </div>
+    <a class="enlace de-pruebas" href="/pruebas" title="Página de mantenimiento: prueba de fallas">Pruebas</a>
+    <span id="comunicacion" class="pastilla"><span class="punto"></span><span id="texto-de-comunicacion">Conectando…</span></span>
+    <span id="reloj">--:--:--</span>
+  </div>
+</header>
+
+<main>
+  <section class="tarjeta" id="tarjeta-medicion">
+    <div class="cabecera">
+      <h2>Corriente eficaz</h2>
+      <span id="estado" class="sin-datos"><span id="signo-del-estado">○</span><span id="nombre-del-estado">Sin datos</span></span>
+    </div>
+    <div id="corriente"><span class="valor sin-valor" id="valor-de-corriente">--,--</span><span class="unidad">A</span></div>
+    <div id="detalle-del-estado"></div>
+    <div class="barra">
+      <div class="marca" id="marca-del-umbral" style="display:none"><span id="rotulo-de-la-marca"></span></div>
+      <div class="riel"><div class="relleno" id="relleno"></div></div>
+      <div class="escala"><span>0</span><span>5</span><span>10</span><span>15</span><span>20 A</span></div>
+    </div>
+    <div class="resumen" title="Calculado con los datos del gráfico">
+      <div>Mínimo<b id="minimo">—</b></div>
+      <div>Promedio<b id="promedio">—</b></div>
+      <div>Máximo<b id="maximo">—</b></div>
+      <div>En este estado<b id="tiempo-en-estado">—</b></div>
+    </div>
+    <div class="leds">
+      <span>LED del equipo:</span>
+      <span class="led verde" id="led-verde"><i></i>verde</span>
+      <span class="led rojo" id="led-rojo"><i></i>rojo</span>
+    </div>
+  </section>
+
+  <section class="tarjeta">
+    <div class="cabecera">
+      <h2><span>Corriente en los últimos <span id="minutos-del-grafico">3</span> minutos</span></h2>
+      <button id="guardar-datos" class="boton-de-guardar" type="button" title="Guarda en una planilla de Excel todo lo medido desde que se abrió el panel">↓ Guardar datos</button>
+    </div>
+    <div id="resultado-del-guardado" role="status"></div>
+    <div id="caja-del-grafico">
+      <canvas id="grafico" role="img" aria-label="Gráfico de la corriente eficaz en función del tiempo, con la línea del umbral de alarma"></canvas>
+      <div id="globo"></div>
+    </div>
+  </section>
+
+  <section class="tarjeta" id="tarjeta-estados">
+    <div class="cabecera">
+      <h2>Máquina de estados</h2>
+    </div>
+    <svg viewBox="0 0 420 330" role="img" aria-label="Diagrama de la máquina de estados del TC-20, con el estado actual resaltado">
+      <defs>
+        <marker id="punta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#474747"/></marker>
+        <marker id="punta-reciente" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#efefef"/></marker>
+      </defs>
+      <path class="flecha" data-cambio="INICIO>AUTODIAGNOSTICO" d="M210 48 L210 84"/>
+      <path class="flecha" data-cambio="AUTODIAGNOSTICO>MEDICION" d="M210 126 L210 176"/>
+      <path class="flecha" data-cambio="MEDICION>ALARMA" d="M264 190 L290 190"/>
+      <path class="flecha" data-cambio="ALARMA>MEDICION" d="M292 206 L266 206"/>
+      <path class="flecha" data-cambio="MEDICION>CONFIGURACION" d="M156 190 L134 190"/>
+      <path class="flecha" data-cambio="CONFIGURACION>MEDICION" d="M132 206 L154 206"/>
+      <path class="flecha" data-cambio="MEDICION>FALLA" d="M210 218 L210 280"/>
+      <path class="flecha" data-cambio="CONFIGURACION>FALLA" d="M73 218 L73 294 L158 294"/>
+      <path class="flecha" data-cambio="ALARMA>FALLA" d="M347 218 L347 294 L262 294"/>
+      <path class="flecha" data-cambio="AUTODIAGNOSTICO>FALLA" d="M142 106 L6 106 L6 310 L158 310"/>
+      <path class="flecha" data-cambio="FALLA>AUTODIAGNOSTICO" d="M260 310 L414 310 L414 106 L280 106"/>
+      <g class="caja" data-estado="INICIO"><rect x="160" y="8" width="100" height="40" rx="6"/><text x="210" y="28">Inicio</text></g>
+      <g class="caja" data-estado="AUTODIAGNOSTICO"><rect x="142" y="86" width="136" height="40" rx="6"/><text x="210" y="106">Autodiagnóstico</text></g>
+      <g class="caja" data-estado="CONFIGURACION"><rect x="14" y="178" width="118" height="40" rx="6"/><text x="73" y="198">Configuración</text></g>
+      <g class="caja" data-estado="MEDICION"><rect x="156" y="178" width="108" height="40" rx="6"/><text x="210" y="198">Medición</text></g>
+      <g class="caja" data-estado="ALARMA"><rect x="292" y="178" width="110" height="40" rx="6"/><text x="347" y="198">Alarma</text></g>
+      <g class="caja" data-estado="FALLA"><rect x="160" y="282" width="100" height="40" rx="6"/><text x="210" y="302">Falla</text></g>
+    </svg>
+    <div id="ultimo-cambio"></div>
+  </section>
+
+  <div class="fila-de-abajo">
+    <section class="tarjeta">
+      <h2>Umbral de alarma</h2>
+      <div id="umbral-actual">— <small>A</small></div>
+      <div class="formulario">
+        <input id="umbral-nuevo" type="text" inputmode="decimal" placeholder="Nuevo valor, en A" aria-label="Nuevo umbral de alarma en amperes">
+        <button id="enviar-umbral" type="button">Enviar</button>
+      </div>
+      <div id="resultado-del-umbral" role="status"></div>
+      <div class="nota">Se escribe en el TC-20 con la función 06. Al reiniciar el equipo vuelve al valor de arranque.</div>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Diagnóstico del equipo</h2>
+      <div class="contenido">
+        <div class="dato"><span>Nivel medio</span><span id="nivel-medio">—</span></div>
+        <div class="dato"><span>Valor eficaz</span><span id="eficaz">—</span></div>
+        <div class="dato"><span>Demora del cálculo</span><span id="demora">—</span></div>
+        <div class="dato"><span>Bloques perdidos</span><span id="perdidos">—</span></div>
+        <div class="dato"><span>Versión del firmware</span><span id="version">—</span></div>
+      </div>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Comunicación</h2>
+      <div class="contenido">
+        <div class="dato"><span>Consultas respondidas</span><span id="respondidas">0</span></div>
+        <div class="dato"><span>Sin respuesta</span><span id="sin-respuesta">0</span></div>
+        <div class="dato"><span>Dañadas</span><span id="danadas">0</span></div>
+      </div>
+      <div class="rotulo">Última consulta de mediciones (función 04)</div>
+      <div class="trama" id="ultima-pregunta"></div>
+      <div class="rotulo">Respuesta del TC-20</div>
+      <div class="trama" id="ultima-respuesta"></div>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Registro de eventos</h2>
+      <div id="eventos"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+/* ==========================================================================
+   LOGICA DE LA PAGINA, en grande:
+     1. Cada medio segundo le pide los datos al programa (panel_tc20.py).
+     2. Con lo que llega, actualiza los numeros, el estado, el dibujo de la
+        maquina de estados y el grafico.
+     3. El boton "Enviar" le manda al programa el umbral nuevo.
+   La pagina no habla con el TC-20: eso lo hace el programa.
+   ========================================================================== */
+
+const CADA_CUANTO_PEDIR_MS = 500;
+const FONDO_DE_ESCALA_A = 20;
+
+const elemento = (id) => document.getElementById(id);
+const conComa = (numero, decimales) => numero.toFixed(decimales).replace(".", ",");
+const color = (nombre) => getComputedStyle(document.documentElement).getPropertyValue(nombre).trim();
+
+let ultimosDatos = null;
+let puntero = null;             /* posicion del mouse sobre el grafico */
+let estadoAnterior = null;      /* para saber por que flecha se llego al estado actual */
+
+
+/* ------------------------------------------------------------------ */
+/* 1. Pedir los datos                                                   */
+/* ------------------------------------------------------------------ */
+
+async function pedirDatos() {
+  try {
+    const respuesta = await fetch("/datos", { cache: "no-store" });
+    ultimosDatos = await respuesta.json();
+    mostrar(ultimosDatos);
+  } catch (error) {
+    mostrarPanelCerrado();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 2. Mostrar                                                           */
+/* ------------------------------------------------------------------ */
+
+/* Como se ve cada estado: clase de color, signo, y como estan los LED del
+   equipo (igual que en maquina_estados.c). */
+const ASPECTO = {
+  INICIO:          { clase: "",         signo: "◇", verde: "fijo",  rojo: "fijo",   nombre: "Inicio" },
+  AUTODIAGNOSTICO: { clase: "",         signo: "◇", verde: "fijo",  rojo: "fijo",   nombre: "Autodiagnóstico" },
+  MEDICION:        { clase: "medicion", signo: "●", verde: "lento", rojo: "",       nombre: "Midiendo" },
+  ALARMA:          { clase: "alarma",   signo: "▲", verde: "lento", rojo: "fijo",   nombre: "Alarma" },
+  CONFIGURACION:   { clase: "",         signo: "◆", verde: "fijo",  rojo: "",       nombre: "Configuración" },
+  FALLA:           { clase: "falla",    signo: "✖", verde: "",      rojo: "rapido", nombre: "Falla" },
+};
+
+function mostrar(datos) {
+  const red = datos.comunicacion;
+  elemento("datos-de-red").textContent =
+    `${red.puerto} · ${red.velocidad} 8N1 · dirección ${red.direccion}`;
+  elemento("respondidas").textContent = red.respondidas;
+  elemento("sin-respuesta").textContent = red.sin_respuesta;
+  elemento("danadas").textContent = red.danadas;
+  elemento("ultima-pregunta").textContent = red.ultima_pregunta;
+  elemento("ultima-respuesta").textContent = red.ultima_respuesta;
+  elemento("minutos-del-grafico").textContent = Math.round(datos.segundos_del_grafico / 60);
+
+  const pastilla = elemento("comunicacion");
+  let textoDeRed = "TC-20 en línea";
+  if (!red.puerto_abierto) textoDeRed = `Puerto ${red.puerto} no disponible`;
+  else if (!red.en_linea) textoDeRed = "Sin respuesta del TC-20";
+  pastilla.className = "pastilla " + (red.en_linea ? "bien" : "mal");
+  elemento("texto-de-comunicacion").textContent = textoDeRed;
+
+  const medicion = datos.medicion;
+  const hayDatos = red.en_linea && medicion !== null;
+  mostrarMedicion(hayDatos ? medicion : null, datos.umbral_a);
+  mostrarDiagnostico(hayDatos ? medicion : null);
+  mostrarResumen(datos, hayDatos);
+  mostrarMaquinaDeEstados(hayDatos ? medicion.estado_nombre : null);
+
+  if (datos.umbral_a !== null) {
+    elemento("umbral-actual").innerHTML = `${conComa(datos.umbral_a, 2)} <small>A</small>`;
+  }
+  mostrarEventos(datos.eventos);
+  dibujarGrafico();
+}
+
+function mostrarMedicion(medicion, umbral) {
+  const tarjeta = elemento("tarjeta-medicion");
+  const estado = elemento("estado");
+  const ledVerde = elemento("led-verde");
+  const ledRojo = elemento("led-rojo");
+
+  if (medicion === null) {
+    tarjeta.className = "tarjeta";
+    estado.className = "sin-datos";
+    elemento("signo-del-estado").textContent = "○";
+    elemento("nombre-del-estado").textContent = "Sin datos";
+    elemento("valor-de-corriente").textContent = "--,--";
+    elemento("valor-de-corriente").className = "valor sin-valor";
+    elemento("detalle-del-estado").textContent = "";
+    elemento("relleno").style.width = "0%";
+    ledVerde.className = "led verde";
+    ledRojo.className = "led rojo";
+  } else {
+    const aspecto = ASPECTO[medicion.estado_nombre] ||
+      { clase: "", signo: "?", verde: "", rojo: "", nombre: medicion.estado_nombre };
+    tarjeta.className = "tarjeta " + aspecto.clase;
+    estado.className = aspecto.clase;
+    elemento("signo-del-estado").textContent = aspecto.signo;
+    elemento("nombre-del-estado").textContent = aspecto.nombre;
+    elemento("valor-de-corriente").textContent = conComa(medicion.corriente_a, 2);
+    elemento("valor-de-corriente").className = "valor";
+
+    let detalle = "";
+    if (medicion.estado_nombre === "FALLA") {
+      detalle = `Falla ${medicion.falla}: ${medicion.falla_nombre}`;
+      if (medicion.prueba) detalle = "PRUEBA · " + detalle;      /* la pidio la pagina de pruebas */
+    }
+    else if (medicion.estado_nombre === "ALARMA") detalle = "La corriente superó el umbral de alarma";
+    else if (medicion.estado_nombre === "CONFIGURACION") detalle = "El equipo recibió un umbral nuevo";
+    else if (medicion.estado_nombre === "AUTODIAGNOSTICO") detalle = "Comprobando la señal de entrada";
+    elemento("detalle-del-estado").textContent = detalle;
+
+    const porcentaje = Math.min(100, 100 * medicion.corriente_a / FONDO_DE_ESCALA_A);
+    elemento("relleno").style.width = porcentaje + "%";
+
+    ledVerde.className = "led verde " + claseDelLed(aspecto.verde);
+    ledRojo.className = "led rojo " + claseDelLed(aspecto.rojo);
+  }
+
+  const marca = elemento("marca-del-umbral");
+  if (umbral !== null && umbral <= FONDO_DE_ESCALA_A) {
+    marca.style.display = "block";
+    marca.style.left = (100 * umbral / FONDO_DE_ESCALA_A) + "%";
+    marca.className = "marca" + (umbral > 0.7 * FONDO_DE_ESCALA_A ? " a-la-izquierda" : "");
+    elemento("rotulo-de-la-marca").textContent = `Umbral ${conComa(umbral, 2)} A`;
+  } else {
+    marca.style.display = "none";
+  }
+}
+
+/* Minimo, promedio y maximo de lo que muestra el grafico, y tiempo en el estado. */
+function mostrarResumen(datos, hayDatos) {
+  const valores = datos.historia.map((punto) => punto[1]).filter((valor) => valor !== null);
+  if (valores.length === 0) {
+    for (const id of ["minimo", "promedio", "maximo"]) elemento(id).textContent = "—";
+  } else {
+    const suma = valores.reduce((acumulado, valor) => acumulado + valor, 0);
+    elemento("minimo").textContent = conComa(Math.min(...valores), 2) + " A";
+    elemento("promedio").textContent = conComa(suma / valores.length, 2) + " A";
+    elemento("maximo").textContent = conComa(Math.max(...valores), 2) + " A";
+  }
+  if (!hayDatos) { elemento("tiempo-en-estado").textContent = "—"; return; }
+  const segundos = datos.segundos_en_el_estado;
+  const minutos = Math.floor(segundos / 60);
+  elemento("tiempo-en-estado").textContent =
+    minutos >= 60 ? `${Math.floor(minutos / 60)} h ${minutos % 60} min`
+                  : `${minutos}:${String(segundos % 60).padStart(2, "0")}`;
+}
+
+/* Resalta en el dibujo el estado actual y la flecha por la que se llego. */
+function mostrarMaquinaDeEstados(estado) {
+  for (const caja of document.querySelectorAll("#tarjeta-estados .caja")) {
+    const esElActual = caja.dataset.estado === estado;
+    const clase = esElActual && ASPECTO[estado] ? ASPECTO[estado].clase : "";
+    caja.setAttribute("class", "caja" + (esElActual ? " actual " + clase : ""));
+  }
+  if (estado === null || estado === estadoAnterior) return;
+
+  for (const flecha of document.querySelectorAll("#tarjeta-estados .flecha")) {
+    const esLaUsada = estadoAnterior !== null && flecha.dataset.cambio === `${estadoAnterior}>${estado}`;
+    flecha.setAttribute("class", "flecha" + (esLaUsada ? " reciente" : ""));
+  }
+  if (estadoAnterior !== null) {
+    const hora = new Date().toLocaleTimeString("es-AR", { hour12: false });
+    elemento("ultimo-cambio").textContent =
+      `Último cambio: ${ASPECTO[estadoAnterior].nombre} → ${ASPECTO[estado].nombre}, a las ${hora}`;
+  }
+  estadoAnterior = estado;
+}
+
+/* Le pide al programa que escriba la planilla de Excel. El archivo queda en
+   la carpeta del proyecto (CARPETA_DE_DATOS en panel_tc20.py). */
+async function guardarDatos() {
+  const boton = elemento("guardar-datos");
+  const resultado = elemento("resultado-del-guardado");
+  boton.disabled = true;
+  resultado.className = "";
+  resultado.textContent = "Guardando…";
+  try {
+    const respuesta = await fetch("/guardar", { method: "POST" });
+    if (!respuesta.ok) {
+      /* el programa que esta corriendo es anterior a esta pagina y no sabe guardar */
+      resultado.className = "mal";
+      resultado.textContent = "Cerrá la ventana negra del panel y abrí de nuevo iniciar_panel";
+      boton.disabled = false;
+      return;
+    }
+    const contestacion = await respuesta.json();
+    resultado.className = contestacion.bien ? "bien" : "mal";
+    resultado.textContent = contestacion.mensaje;
+  } catch (error) {
+    resultado.className = "mal";
+    resultado.textContent = "El programa del panel no contesta";
+  }
+  boton.disabled = false;
+}
+
+function claseDelLed(modo) {
+  if (modo === "fijo") return "encendido";
+  if (modo === "lento") return "encendido lento";
+  if (modo === "rapido") return "encendido rapido";
+  return "";
+}
+
+function mostrarDiagnostico(medicion) {
+  if (medicion === null) {
+    for (const id of ["nivel-medio", "eficaz", "demora", "perdidos", "version"]) elemento(id).textContent = "—";
+    return;
+  }
+  const tension = medicion.nivel_medio_cuentas * 3.3 / 4096;
+  elemento("nivel-medio").textContent = `${medicion.nivel_medio_cuentas} (${conComa(tension, 3)} V)`;
+  elemento("eficaz").textContent = `${conComa(medicion.eficaz_cuentas, 1)} cuentas`;
+  elemento("demora").textContent = `${medicion.demora_del_calculo_us} µs`;
+  elemento("perdidos").textContent = medicion.bloques_perdidos;
+  elemento("version").textContent = conComa(medicion.version, 2);
+}
+
+const SIGNO_DEL_EVENTO = { normal: "·", alarma: "▲", falla: "✖", aviso: "!" };
+
+function mostrarEventos(eventos) {
+  const caja = elemento("eventos");
+  caja.replaceChildren(...eventos.map((evento) => {
+    const renglon = document.createElement("div");
+    renglon.className = "evento " + evento.clase;
+    const hora = document.createElement("span"); hora.className = "hora"; hora.textContent = evento.hora;
+    const signo = document.createElement("span"); signo.className = "signo"; signo.textContent = SIGNO_DEL_EVENTO[evento.clase] || "·";
+    const texto = document.createElement("span"); texto.textContent = evento.texto;
+    renglon.append(hora, signo, texto);
+    return renglon;
+  }));
+}
+
+function mostrarPanelCerrado() {
+  elemento("comunicacion").className = "pastilla mal";
+  elemento("texto-de-comunicacion").textContent = "El programa del panel está cerrado";
+  mostrarMedicion(null, null);
+  mostrarDiagnostico(null);
+  mostrarMaquinaDeEstados(null);
+}
+
+/* ------------------------------------------------------------------ */
+/* Grafico: una sola curva (la corriente) y la linea del umbral         */
+/* ------------------------------------------------------------------ */
+
+function dibujarGrafico() {
+  const lienzo = elemento("grafico");
+  const caja = lienzo.getBoundingClientRect();
+  const escala = window.devicePixelRatio || 1;
+  lienzo.width = Math.round(caja.width * escala);
+  lienzo.height = Math.round(caja.height * escala);
+  const dibujo = lienzo.getContext("2d");
+  dibujo.setTransform(escala, 0, 0, escala, 0, 0);
+  dibujo.clearRect(0, 0, caja.width, caja.height);
+  if (!ultimosDatos) return;
+
+  const margen = { izquierda: 40, derecha: 16, arriba: 12, abajo: 26 };
+  const ancho = caja.width - margen.izquierda - margen.derecha;
+  const alto = caja.height - margen.arriba - margen.abajo;
+  const ventana = ultimosDatos.segundos_del_grafico;
+  const ahora = ultimosDatos.ahora;
+  const historia = ultimosDatos.historia;
+  const umbral = ultimosDatos.umbral_a;
+
+  /* El eje vertical es el rango del instrumento (0 a 20 A). Solo se agranda
+     si la corriente o el umbral lo superan. */
+  let maximo = FONDO_DE_ESCALA_A;
+  for (const punto of historia) if (punto[1] !== null && punto[1] > maximo) maximo = punto[1];
+  if (umbral !== null && umbral > maximo) maximo = umbral;
+  maximo = Math.ceil(maximo / 5) * 5;
+
+  const x = (segundo) => margen.izquierda + ancho * (1 - (ahora - segundo) / ventana);
+  const y = (amperes) => margen.arriba + alto * (1 - amperes / maximo);
+
+  dibujo.font = '12px system-ui, -apple-system, "Segoe UI", sans-serif';
+  dibujo.textBaseline = "middle";
+
+  /* grilla horizontal y numeros del eje */
+  dibujo.lineWidth = 1;
+  for (let amperes = 0; amperes <= maximo; amperes += 5) {
+    dibujo.strokeStyle = amperes === 0 ? color("--eje") : color("--grilla");
+    dibujo.beginPath();
+    dibujo.moveTo(margen.izquierda, Math.round(y(amperes)) + 0.5);
+    dibujo.lineTo(margen.izquierda + ancho, Math.round(y(amperes)) + 0.5);
+    dibujo.stroke();
+    dibujo.fillStyle = color("--texto-suave");
+    dibujo.textAlign = "right";
+    dibujo.fillText(amperes, margen.izquierda - 8, y(amperes));
+  }
+
+  /* eje del tiempo: un rotulo por minuto */
+  dibujo.textAlign = "center";
+  dibujo.textBaseline = "top";
+  for (let atras = 0; atras <= ventana; atras += 60) {
+    const rotulo = atras === 0 ? "ahora" : `hace ${atras / 60} min`;
+    const posicion = x(ahora - atras);
+    dibujo.fillStyle = color("--texto-suave");
+    if (atras === 0) dibujo.textAlign = "right";
+    else if (atras === ventana) dibujo.textAlign = "left";
+    else dibujo.textAlign = "center";
+    dibujo.fillText(rotulo, posicion, margen.arriba + alto + 8);
+  }
+
+  /* linea del umbral, con su nombre escrito encima */
+  if (umbral !== null) {
+    dibujo.strokeStyle = color("--texto-suave");
+    dibujo.setLineDash([6, 5]);
+    dibujo.beginPath();
+    dibujo.moveTo(margen.izquierda, y(umbral));
+    dibujo.lineTo(margen.izquierda + ancho, y(umbral));
+    dibujo.stroke();
+    dibujo.setLineDash([]);
+    dibujo.fillStyle = color("--texto");
+    dibujo.textAlign = "left";
+    dibujo.textBaseline = "bottom";
+    dibujo.fillText(`Umbral ${conComa(umbral, 2)} A`, margen.izquierda + 6, y(umbral) - 4);
+  }
+
+  /* la curva; donde no hubo respuesta queda un hueco */
+  dibujo.strokeStyle = color("--serie");
+  dibujo.lineWidth = 2;
+  dibujo.lineJoin = "round";
+  dibujo.beginPath();
+  let trazando = false;
+  for (const punto of historia) {
+    if (punto[1] === null || punto[0] < ahora - ventana) { trazando = false; continue; }
+    if (trazando) dibujo.lineTo(x(punto[0]), y(punto[1]));
+    else { dibujo.moveTo(x(punto[0]), y(punto[1])); trazando = true; }
+  }
+  dibujo.stroke();
+
+  /* al pasar el mouse: linea vertical, punto y globo con el valor */
+  const globo = elemento("globo");
+  let elegido = null;
+  if (puntero !== null) {
+    let menorDistancia = 30;
+    for (const punto of historia) {
+      if (punto[1] === null) continue;
+      const distancia = Math.abs(x(punto[0]) - puntero.x);
+      if (distancia < menorDistancia) { menorDistancia = distancia; elegido = punto; }
+    }
+  }
+  if (elegido === null) { globo.style.display = "none"; return; }
+
+  const px = x(elegido[0]);
+  const py = y(elegido[1]);
+  dibujo.strokeStyle = color("--eje");
+  dibujo.lineWidth = 1;
+  dibujo.beginPath(); dibujo.moveTo(px, margen.arriba); dibujo.lineTo(px, margen.arriba + alto); dibujo.stroke();
+  dibujo.fillStyle = color("--serie");
+  dibujo.strokeStyle = color("--tarjeta");
+  dibujo.lineWidth = 2;
+  dibujo.beginPath(); dibujo.arc(px, py, 5, 0, 2 * Math.PI); dibujo.fill(); dibujo.stroke();
+
+  const hora = new Date(elegido[0] * 1000).toLocaleTimeString("es-AR", { hour12: false });
+  globo.innerHTML = `<b>${conComa(elegido[1], 2)} A</b><br>${hora}`;
+  globo.style.display = "block";
+  const aLaDerecha = px < caja.width - 150;
+  globo.style.left = (aLaDerecha ? px + 12 : px - 12 - globo.offsetWidth) + "px";
+  globo.style.top = Math.max(4, py - 50) + "px";
+}
+
+elemento("grafico").addEventListener("mousemove", (evento) => {
+  const caja = evento.currentTarget.getBoundingClientRect();
+  puntero = { x: evento.clientX - caja.left, y: evento.clientY - caja.top };
+  dibujarGrafico();
+});
+elemento("grafico").addEventListener("mouseleave", () => { puntero = null; dibujarGrafico(); });
+window.addEventListener("resize", dibujarGrafico);
+
+/* ------------------------------------------------------------------ */
+/* 3. Enviar un umbral nuevo                                            */
+/* ------------------------------------------------------------------ */
+
+async function enviarUmbral() {
+  const casilla = elemento("umbral-nuevo");
+  const resultado = elemento("resultado-del-umbral");
+  const boton = elemento("enviar-umbral");
+  const texto = casilla.value.trim().replace(",", ".");
+  const amperes = Number(texto);
+  const minimo = ultimosDatos ? ultimosDatos.umbral_minimo_a : 0.1;
+  const maximo = ultimosDatos ? ultimosDatos.umbral_maximo_a : 25;
+
+  if (texto === "" || !Number.isFinite(amperes)) {
+    resultado.className = "mal";
+    resultado.textContent = "Escribí un número, por ejemplo 10,00";
+    return;
+  }
+  if (amperes < minimo || amperes > maximo) {
+    resultado.className = "mal";
+    resultado.textContent = `Tiene que estar entre ${conComa(minimo, 2)} y ${conComa(maximo, 2)} A`;
+    return;
+  }
+
+  boton.disabled = true;
+  resultado.className = "";
+  resultado.textContent = "Enviando…";
+  try {
+    const respuesta = await fetch("/umbral", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amperes: amperes }),
+    });
+    const contestacion = await respuesta.json();
+    resultado.className = contestacion.bien ? "" : "mal";
+    resultado.textContent = contestacion.mensaje;
+    if (contestacion.bien) casilla.value = "";
+  } catch (error) {
+    resultado.className = "mal";
+    resultado.textContent = "El programa del panel no contesta";
+  }
+  boton.disabled = false;
+}
+
+elemento("guardar-datos").addEventListener("click", guardarDatos);
+elemento("enviar-umbral").addEventListener("click", enviarUmbral);
+elemento("umbral-nuevo").addEventListener("keydown", (evento) => { if (evento.key === "Enter") enviarUmbral(); });
+elemento("umbral-nuevo").addEventListener("input", () => {
+  elemento("resultado-del-umbral").className = "";
+  elemento("resultado-del-umbral").textContent = "";
+});
+
+/* ------------------------------------------------------------------ */
+/* Arranque                                                             */
+/* ------------------------------------------------------------------ */
+
+setInterval(() => {
+  elemento("reloj").textContent = new Date().toLocaleTimeString("es-AR", { hour12: false });
+}, 500);
+setInterval(pedirDatos, CADA_CUANTO_PEDIR_MS);
+pedirDatos();
+</script>
+</body>
+</html>

@@ -1,15 +1,15 @@
 # Ensayos
 
-Cada ensayo va en su propia carpeta con fecha: `AAAA-MM-DD_nombre/`
-(por ejemplo `2026-11-12_linealidad/`). Adentro: los datos crudos, las capturas y un
-`notas.md` con qué se midió, con qué instrumento y qué dio.
+| Qué | Dónde |
+|---|---|
+| Planillas guardadas por el panel de supervisión | `datos_del_panel/` |
+| Programas de MATLAB para consultar al equipo sin el panel | `consultar_tc20.m` y `cambiar_umbral_tc20.m` |
 
-## Plan de ensayos (anteproyecto, sección 15)
+## Ensayos registrados
 
-- [ ] 1. Cadena analógica: offset en reposo y excursión a plena carga con osciloscopio
-- [ ] 2. Linealidad y exactitud contra pinza patrón en 1, 5, 10, 15 y 20 A
-- [ ] 3. Medición del ENOB real del conversor
-- [ ] 4. Tiempos de tarea con pin de salida y osciloscopio
-- [ ] 5. No bloqueo: tramas Modbus a máxima tasa durante la adquisición
-- [ ] 6. Recorrido completo de la máquina de estados
-- [ ] 7. Temporizador de vigilancia: bucle infinito provocado
+| Archivo | Qué contiene |
+|---|---|
+| `datos_del_panel/tc20_datos_20261220_174530.csv` | Arranque, alarma y cambio de umbral a 10 A |
+| `datos_del_panel/tc20_datos_20261220_183631.xlsx` | Firmware 1,12: arranque, alarma, umbral, pruebas de las fallas 1, 2 y 3 y reinicio por la red |
+
+Los resultados y su análisis están en la sección 12 del informe final.
